@@ -14,7 +14,7 @@ class Authentication(Case):
         identity.provision("other", "Other", "admin@example.org", "Other", self.pw)
         with core.database("demo", setup=True) as db:
             self.assertFalse(db.rows("pragma foreign_key_check"))
-            self.assertEqual(len(db.rows("select * from versions")), 1)
+            self.assertEqual(len(db.rows("select * from versions")), 2)
             db.execute("UPDATE credentials SET expires=0")
         self.assertEqual(self.admin.post("/api/logout", json={}).status_code, 401)
         temp = self.login("admin")

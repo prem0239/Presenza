@@ -55,3 +55,15 @@ class Settings(Case):
         self.assertEqual(self.admin.get("/api/stats").json()["summary"]["target"],85)
         for fmt,magic in (("pdf",b"%PDF"),("xlsx",b"PK"),("csv",b"\xef\xbb\xbf")):
             self.assertTrue(self.admin.get("/api/export/"+fmt).content.startswith(magic))
+
+
+class Evaluation(unittest.TestCase):
+    def test_threshold_fit_and_wrong_id(self):
+        from scripts.evaluate import fit,evaluate_trials,trials
+        data=np.array([[.94,.3,1,1],[.87,.2,1,1],[.78,.1,0,0],[.91,.01,1,0]])
+        threshold,margin=fit(data,0)
+        point=evaluate_trials(data,threshold,margin)
+        self.assertEqual(point["counts"]["known_correct"],2)
+        self.assertEqual(point["far"],0)
+        self.assertEqual(point["wrong_id_rate"],0)
+        self.assertRaises(ValueError,trials,[])

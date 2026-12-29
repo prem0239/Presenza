@@ -176,8 +176,9 @@ def update_person(person: str, form: PersonUpdate, request: Request):
 def admin(request: Request, q: str = "", page: int = 0):
     with access(request, ADMINS) as (db, p):
         term = "%" + q[:80].lower() + "%"
-        people = db.rows(f"""SELECT {PUBLIC} FROM people WHERE lower(name) LIKE ? OR email LIKE ?
-                      ORDER BY name,id LIMIT 51 OFFSET ?""", (term, term, max(0, min(page, 100000))*50))
+        clause, args = (" WHERE lower(name) LIKE ? OR email LIKE ?", [term,term]) if q else ("", [])
+        people = db.rows(f"SELECT {PUBLIC} FROM people"+clause+" ORDER BY name,id LIMIT 51 OFFSET ?",
+                         (*args,max(0,min(page,100000))*50))
         audit = db.rows("""SELECT a.*,p.name FROM audit a LEFT JOIN people p ON p.id=a.actor
                         ORDER BY a.created DESC LIMIT 100""")
         for r in audit:

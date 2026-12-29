@@ -8,6 +8,7 @@ import re
 import secrets
 import sqlite3
 import time
+from threading import RLock
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -117,8 +118,24 @@ def migrate(db):
         db.execute("INSERT INTO versions VALUES (?)", (file.name,))
 
 
+# Avoid thundering-herd retries in SQLite's busy handler. The database still
+# arbitrates across processes. Fixed stripes bound memory regardless of input.
+_writers = [RLock() for _ in range(128)]
+
+
 @contextmanager
 def database(org, write=False, setup=False):
+    if not PG and (write or setup):
+        with _writers[hash(org) % len(_writers)]:
+            with _transaction(org,write,setup) as db:
+                yield db
+    else:
+        with _transaction(org,write,setup) as db:
+            yield db
+
+
+@contextmanager
+def _transaction(org, write=False, setup=False):
     org = workspace(org)
     if PG:
         import psycopg
