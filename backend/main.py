@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import core, identity
+from . import core, identity, school, attendance
 
 app = FastAPI(title="Presenza", docs_url=None, redoc_url=None,
               openapi_url="/openapi.json" if core.LOCAL else None)
@@ -88,4 +88,6 @@ def config():
 
 
 app.include_router(identity.router)
+app.include_router(school.router)
+app.include_router(attendance.router)
 app.mount("/", StaticFiles(directory=core.ROOT / "frontend", html=True), name="web")

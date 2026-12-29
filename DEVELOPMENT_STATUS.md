@@ -4,3 +4,4 @@
 2. Recorded stack choices, upstream references and license review gates in docs/DECISIONS.md. Model ranking pending real validation.
 3. Created a separate private repository and development branch. No public deployment. Next checkpoint is migrations and authentication.
 4–5. Added versioned SQL, isolated local files and a PostgreSQL adapter, account verification, session revocation and TOTP. Six local tests passed including backup and role input rejection. PostgreSQL, mail delivery and Windows remain unverified.
+6–8. Backend checkpoint before browser integration. Four workflow tests pass, including 20 concurrent check-ins, stale writes, transaction rollback, expired QR and cross-teacher denial. The UI, model runtime and reports follow.
