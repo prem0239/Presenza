@@ -1,0 +1,102 @@
+"""End-to-end browser check using a fresh sample tenant and temporary storage."""
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.request import urlopen
+
+from PIL import Image
+from playwright.sync_api import sync_playwright, expect
+
+ORIGIN = "http://127.0.0.1:8000"
+
+
+def run(password):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        errors = []
+
+        def enter(role, width):
+            page = browser.new_page(viewport={"width":width,"height":900})
+            page.set_default_timeout(8000)
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.goto(ORIGIN)
+            page.locator("[name=org]").fill("campus")
+            page.locator("[name=email]").fill(role+"@example.org")
+            page.locator("[name=password]").fill(password)
+            page.get_by_role("button", name="Sign in", exact=True).click()
+            expect(page.locator("#content h1").first).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+            return page
+
+        teacher = enter("teacher",1366)
+        teacher.get_by_text("Start attendance",exact=True).click()
+        teacher.locator("[name=title]").fill("Photo review lab")
+        teacher.get_by_text("Create session",exact=True).click()
+        teacher.get_by_text("Review photos",exact=True).click()
+        buf = io.BytesIO()
+        Image.new("RGB",(600,300),"green").save(buf,format="PNG")
+        image = {"name":"synthetic.png","mimeType":"image/png","buffer":buf.getvalue()}
+        teacher.locator("#add").set_input_files([image,image])
+        teacher.get_by_role("button",name="Photo 2",exact=True).wait_for()
+        for idx in (1,2):
+            teacher.get_by_role("button",name=f"Photo {idx}",exact=True).click()
+            teacher.locator("#preview img").click()
+            teacher.locator("#tags select").select_option(index=1)
+        expect(teacher.locator("#chosen")).to_contain_text("1 unique students")
+        teacher.get_by_text("Apply to draft",exact=True).click()
+        teacher.locator("[name=confirmed]").check()
+        teacher.get_by_text("Save attendance",exact=True).click()
+        expect(teacher.locator("dialog")).not_to_be_visible()
+        teacher.locator("nav [data-id=reports]").click()
+        with teacher.expect_download() as download:
+            teacher.get_by_role("link",name="CSV",exact=True).click()
+        assert "Photo review lab" in Path(download.value.path()).read_text()
+        student = enter("student",390)
+        expect(student.locator("#content tr").filter(has_text="Photo review lab")).to_contain_text("Present")
+        student.get_by_label("Toggle navigation").click()
+        student.locator("nav [data-id=reports]").click()
+        student.locator("[name=future]").fill("3")
+        student.locator("[name=missed]").fill("1")
+        student.get_by_text("Apply",exact=True).click()
+        expect(student.locator(".note")).to_contain_text("Projected rate")
+        admin = enter("admin",1280)
+        admin.locator("nav [data-id=admin]").click()
+        expect(admin.get_by_text("Attendance decision",exact=True).first).to_be_visible()
+        for view in ("classes","lectures","reports","inbox","settings","requests"):
+            admin.locator(f"nav [data-id={view}]").click()
+            expect(admin.locator("#content h2").first).to_be_visible()
+        assert not errors,errors
+        browser.close()
+        print("PASS: desktop teacher, two-photo manual merge, CSV, mobile student, admin audit and navigation")
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ,PRESENZA_DATA=tmp,PRESENZA_ENV="local",PRESENZA_DATABASE_URL="",
+                   PRESENZA_SMTP_HOST="",PRESENZA_ORIGIN=ORIGIN,PRESENZA_VISION="off",PRESENZA_KEY="")
+        setup = subprocess.check_output([sys.executable,"-m","backend.manage","demo"],env=env,text=True)
+        password = setup.splitlines()[1].split()[-1]
+        proc = subprocess.Popen([sys.executable,"-m","uvicorn","backend.main:app","--no-access-log",
+                                 "--log-level","warning"],env=env)
+        try:
+            for _ in range(80):
+                if proc.poll() is not None:
+                    raise RuntimeError("Server exited. Check port 8000.")
+                try:
+                    with urlopen(ORIGIN+"/health",timeout=1) as response:
+                        if response.status == 200:
+                            break
+                except OSError:
+                    time.sleep(.2)
+            run(password)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()
