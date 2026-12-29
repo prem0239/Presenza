@@ -24,6 +24,8 @@ LOCAL = os.getenv("PRESENZA_ENV", "local") == "local"
 ORIGIN = os.getenv("PRESENZA_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 PG = os.getenv("PRESENZA_DATABASE_URL")
 MIGRATE = os.getenv("PRESENZA_MIGRATE_URL") or PG
+if not LOCAL and (not PG or os.getenv("PRESENZA_MIGRATE_URL") and os.getenv("PRESENZA_MODE") != "operator"):
+    raise RuntimeError("Hosted mode needs a dedicated PostgreSQL runtime URL. Keep migration access operator-only.")
 if not LOCAL and (not ORIGIN.startswith("https://") or not os.getenv("PRESENZA_KEY")
                   or not os.getenv("PRESENZA_SMTP_HOST") or not os.getenv("PRESENZA_FROM")):
     raise RuntimeError("Configure HTTPS origin, key and mail for hosted environments.")

@@ -158,6 +158,7 @@ def checkin(lid: str, form: Checkin, request: Request):
 
 class Mark(Form):
     student: str
+    source: Literal["manual","photo"] | None = None
     status: Status
     revision: int = Field(ge=0)
 
@@ -197,7 +198,7 @@ def record(lid: str, form: Batch, request: Request):
         row = lecture(db, p, lid, True)
         require(row["starts"] <= now(), "Lecture has not started.", 409)
         for mark in form.marks:
-            write_mark(db, p, row, mark, form.source, form.reason)
+            write_mark(db, p, row, mark, mark.source or form.source, form.reason)
     return {"saved": True}
 
 

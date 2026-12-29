@@ -36,4 +36,10 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m tests.browser
       - run: python -m scripts.models --research && python -m tests.models
+      - run: docker compose config --quiet
       - run: docker build --tag presenza:check .
+      - name: Check container startup
+        run: |
+          docker run -d --name pilot -p 127.0.0.1:8000:8000 presenza:check
+          curl --retry 8 --retry-connrefused --retry-delay 2 --fail http://127.0.0.1:8000/health
+          docker stop pilot

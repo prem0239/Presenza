@@ -240,7 +240,7 @@ function settings(){
  ${button('mfa',me.mfa?'Disable authenticator':'Set up authenticator')}</section></div>
  ${student()?`<section class="panel">${heading('Biometric consent')}<p>Optional for adult participants. Request teacher check-in at any time. Approved templates expire within ${me.org.retention} days.</p>
  ${['face','voice'].map(k=>{const c=me.consent.find(r=>r.kind===k)
- return `<div class="row"><div><b>${k==='face'?'Face':'Voice'}</b><small>${c?(c.approved?'Approved':'Awaiting approval')+' · expires '+time(c.expires):'No template stored'}</small></div><div class="actions">${c?button('revoke','Delete',k):''}${(k==='face'?me.vision:me.voice)?button('enroll',c?'Replace':'Enroll',k):'Unavailable'}</div></div>`}).join('')}</section>`:''}
+ return `<div class="row"><div><b>${k==='face'?'Face':'Voice'}</b><small>${c?(c.approved?'Approved':'Awaiting approval')+' · expires '+time(c.expires):'No template stored'}</small></div><div class="actions">${c?button('revoke','Delete',k):''}${(k==='face'?me.face_enroll:me.voice)?button('enroll',c?'Replace':'Enroll',k):'Unavailable'}</div></div>`}).join('')}</section>`:''}
  <section class="panel">${heading('Signed-in devices',button('allout','Sign out everywhere'))}
  ${table(['Device','Signed in','Expires'],me.sessions.map(s=>[esc(s.device),time(s.created),time(s.expires)]))}</section>
  <section class="panel">${heading('Login history')}${table(['Time','Activity'],me.logins.map(r=>[time(r.created),esc(r.event)]))}</section>`
@@ -332,7 +332,7 @@ async function act(a,id){
  case 'roll':return openRoll(id)
  case 'qr':return qr(id)
  case 'photo':{
-  const draft=activeRoll.people.map((p,i)=>dialog.querySelector('[name=s'+i+']')?.value||p.status)
+  const draft=activeRoll.people.map((p,i)=>dialog.querySelector('[name=s'+i+']')?.value??p.status)
   const reason=dialog.querySelector('[name=reason]')?.value
   return photoReview(bioUI,me,activeRoll,chosen=>{
    drawRoll(activeRoll)
@@ -428,7 +428,7 @@ async function save(f){
   })
   if(!marks.length)throw Error('Choose at least one changed status.')
   route='lectures/'+id+'/roll'
-  body={marks,reason:values.reason,confirmed:!!values.confirmed,source:marks.every(m=>photoStudents.has(m.student)&&m.status==='Present')?'photo':'manual'}
+  body={marks:marks.map(m=>({...m,source:photoStudents.has(m.student)&&m.status==='Present'?'photo':'manual'})),reason:values.reason,confirmed:!!values.confirmed}
   message='Attendance saved'
  }
  const result=await api(route,body)
