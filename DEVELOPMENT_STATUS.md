@@ -1,11 +1,26 @@
-# Presenza development log
+# Presenza · handover
 
-1. Reviewed source commit cb92e03 without accessing the existing deployment or database. See docs/ASSESSMENT.md. No cause verified against live examples.
-2. Recorded stack choices, upstream references and license review gates in docs/DECISIONS.md. Model ranking pending real validation.
-3. Created a separate private repository and development branch. No public deployment. Next checkpoint is migrations and authentication.
-4–5. Added versioned SQL, isolated local files and a PostgreSQL adapter, account verification, session revocation and TOTP. Six local tests passed including backup and role input rejection. PostgreSQL, mail delivery and Windows remain unverified.
-6–8. Backend checkpoint before browser integration. Four workflow tests pass, including 20 concurrent check-ins, stale writes, transaction rollback, expired QR and cross-teacher denial. The UI, model runtime and reports follow.
-9–13. Added optional SFace and ECAPA adapters, consent lifecycle, single-use motion prompts, teacher-only reviews, reporting and projections. Sixteen tests pass locally. Synthetic vector checks are not recognition accuracy tests. Real biometric scores, speech quality, PAD and commercial rights are unresolved. Camera review UI follows.
-6–7. Integrated role portals and responsive navigation. Node syntax checks passed. Browser checks are included in CI. Local Chromium launcher lacks its executable. Browser and model execution still to verify.
-14–15. Ran the disposable scale benchmark and added directory indexes and per-process SQLite write scheduling. Raw post-change numbers in docs/benchmark.json. Seventeen local tests passed. CI run 52601278279 passed browser, CPU model runtime, QR decode and Docker build. PostgreSQL test added for the next run.
-15–16. Nineteen local checks passed including consent deletion, no automatic photo writes and one-use challenge consumption with stubbed embeddings. CI run 52601797108 verified the non-owner PostgreSQL path. Added a Windows starter, local Docker Compose and hosted configuration. No credentials or deployments created.
+Current milestone is a private local pilot. [Readiness and remaining work](docs/READINESS.md) tracks measured results and unresolved requirements. Do not connect the earlier attendance service, credentials or data. No deployment was requested or performed.
+
+| Phase | Delivered and checked | Remaining |
+|---|---|---|
+| 1 | Read-only review of every source and config file at cb92e03. Findings in docs/ASSESSMENT.md. | No access to live incidents or old database settings. |
+| 2 | Evaluated alternatives, primary references and model rights in docs/DECISIONS.md. | Production model selection requires comparative evidence. |
+| 3 | Private GitHub project, development branch and PR, Python/JS setup. | Windows device verification. |
+| 4 | Two schema migrations, SQLite, PostgreSQL isolation, backup command. CI exercised non-owner PG access. | Backups on production infrastructure and full recovery drill. |
+| 5 | Activation, recovery, sessions, role checks and optional TOTP. Revocation and replay tests passed. | SMTP verification, passkeys and account recovery policy. |
+| 6–7 | Responsive login, class, attendance, requests, analytics and admin screens. Playwright covered three account types. | Device, accessibility and usability trials. |
+| 8 | Unique marks, QR, scheduled windows, teacher review, corrections and rollback tests. | Larger sustained and distributed loads. |
+| 9–10 | Pinned CPU models, protected enrollment, quality filters, in-memory analysis, assignment and manual photo merging. CPU smoke and synthetic contract tests passed. | Representative data, threshold review, accuracy and group-photo benchmarks. |
+| 11 | Single-use movement prompt with expiry, consistency checks and compulsory review. Replay of a consumed challenge rejected in a synthetic test. | Independent presentation-attack testing. No biometric login. |
+| 12 | Optional ECAPA adapter, signal quality checks and additional evidence for review. Silent WAV rejection exercised. | Voice checkpoint and real speech untested. No phrase verification or validated score fusion. |
+| 13 | Actual-data reports, low attendance lists, projections, exports and in-app inbox. | Independently reviewed predictive analytics if justified. |
+| 14 | Recorded SQLite and vector benchmarks, directory indexes and bounded in-process write locks. | See performance trade-offs in docs/READINESS.md. |
+| 15 | 19 local tests, browser, PostgreSQL, CPU and CI integration. | Remaining gates in docs/READINESS.md. |
+| 16 | Docker, Compose, cloud and optional GPU templates, operator and user documentation. | No cloud deployment, public URL or SLA. |
+
+## Resume
+
+Review [PR checks](https://github.com/prem0239/Presenza/pull/1/checks), then run the commands in docs/EVALUATION.md. Work from a new feature branch. Keep local models, evaluation manifests, env files and private test captures outside Git. Repeat the relevant automated tests before each merge and record limitations here. Start the next iteration with independent review and a consented adult evaluation plan.
+
+[Run 52602793877](https://github.com/prem0239/Presenza/actions/runs/52602793877) passed all checks, including Docker startup after a retry fix for the initial cold-start connection reset.
