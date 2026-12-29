@@ -1,0 +1,9 @@
+*
+!requirements*.txt
+!ai_engine/
+!backend/
+!frontend/
+!scripts/
+!database/
+**/__pycache__/
+**/*.pyc

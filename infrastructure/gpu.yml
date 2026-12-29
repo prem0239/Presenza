@@ -1,0 +1,10 @@
+# Overlay a privately built image with an ABI-matched CUDA OpenCV DNN Python module.
+services:
+  app:
+    image: ${PRESENZA_GPU_IMAGE:?Set a verified CUDA-enabled Presenza image}
+    gpus: all
+    environment:
+      PRESENZA_DEVICE: cuda
+      PRESENZA_VISION: "on"
+    volumes:
+      - ${PRESENZA_GPU_MODELS:?Set an approved model directory}:/app/models:ro

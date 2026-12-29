@@ -1,0 +1,19 @@
+# Use a separate protected env file and database per environment.
+services:
+  app:
+    image: ${PRESENZA_IMAGE:?Set an immutable image digest}
+    env_file: ${PRESENZA_ENV_FILE:?Provide a server-side file outside Git}
+    environment:
+      PRESENZA_ENV: ${PRESENZA_STAGE:-staging}
+      PRESENZA_DATA: /app/data
+    ports: ["127.0.0.1:8000:8000"]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - records:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+volumes:
+  records:

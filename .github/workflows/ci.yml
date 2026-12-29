@@ -1,0 +1,49 @@
+name: Validate Presenza
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: presenza_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d presenza_test"
+          --health-interval 5s --health-retries 10 --health-timeout 5s
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt -r requirements-vision.txt 'psycopg[binary]>=3.2,<4'
+      - run: python -m unittest discover -v
+      - run: python -m tests.postgres
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m tests.browser
+      - run: python -m scripts.models --research && python -m tests.models
+      - run: docker compose config --quiet
+      - run: docker build --tag presenza:check .
+      - name: Check container startup
+        run: |
+          docker run -d --name pilot -p 127.0.0.1:8000:8000 presenza:check
+          trap 'docker logs pilot' ERR
+          curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 4 --fail http://127.0.0.1:8000/health | grep -q '"status":"ok"'
+          curl --fail --silent http://127.0.0.1:8000/ | grep -q 'Presenza'
+          docker exec pilot python -m backend.manage demo ci-test > /dev/null
+          docker exec pilot python -m backend.manage migrate ci-test
+          docker stop pilot
