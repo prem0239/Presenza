@@ -56,8 +56,9 @@ def me(request: Request):
         notifications = db.rows("""SELECT id,body,created,seen FROM notifications WHERE person=?
                                 ORDER BY created DESC LIMIT 60""", (p["id"],))
         from ai_engine.vision import available
+        from ai_engine import audio
         return dict(user=person, org=org, sessions=sessions, logins=history, mfa=bool(p["mfa"]),
-                    notices=notifications, consent=consent, vision=bool(org["biometrics"] and available()))
+                    notices=notifications, consent=consent, voice=bool(org["biometrics"] and audio.available()), vision=bool(org["biometrics"] and available()))
 
 
 @router.post("/read")
