@@ -27,3 +27,4 @@ bench-data/
 *.log
 .coverage
 .DS_Store
+Presenza_Offline.html

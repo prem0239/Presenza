@@ -1,6 +1,6 @@
 import sqlite3
 from .base import Case, core, identity
-from backend.manage import backup
+from backend.manage import backup, drill
 
 
 class Authentication(Case):
@@ -76,6 +76,12 @@ class Authentication(Case):
         self.activate("admin")
         with core.database("demo") as db:
             self.assertFalse(db.one("SELECT * FROM passkeys"))
+
+    def test_restore_drill_leaves_live_access_unchanged(self):
+        self.post(self.admin,"classes",name="A",subject="Statistics")
+        self.assertEqual(drill("demo")["classes"],1)
+        self.assertEqual(self.admin.get("/api/me").status_code,200)
+        self.assertFalse(list(core.DATA.glob("tmp*")))
 
     def test_backup(self):
         dest = core.DATA/"backup"
