@@ -107,6 +107,7 @@ def provision(org, name, admin_email, admin_name, password=None, role="admin"):
 
 
 def send_code(org, address, code):
+    require(not core.PREVIEW)
     message = EmailMessage()
     message["From"] = os.getenv("PRESENZA_FROM") or "no-reply@presenza.invalid"
     message["To"] = address
@@ -143,6 +144,9 @@ def issue(db, person, address):
 def cookie(request):
     org, _, token = request.cookies.get(COOKIE, "").partition(".")
     require(org and token, "Please sign in.", 401)
+    if core.PREVIEW:
+        from .preview import active
+        require(active(org), "Demo ended. Please sign in again.", 401)
     return org, digest(token)
 
 

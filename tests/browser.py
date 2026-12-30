@@ -94,12 +94,52 @@ def run(password):
         print("PASS: desktop teacher, two-photo manual merge, CSV, mobile student, admin audit and navigation")
 
 
+def presentation():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        errors = []
+        page = browser.new_page(viewport={"width": 390, "height": 880})
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.set_default_timeout(12000)
+        page.goto(ORIGIN)
+        page.locator("button.choice[data-id=teacher]").click()
+        page.get_by_text("Run QR demo", exact=True).click()
+        expect(page.get_by_alt_text("Current attendance QR")).to_be_visible()
+        page.get_by_text("Try as student", exact=True).click()
+        page.locator("dialog [type=submit]").click()
+        expect(page.locator("#content tr").filter(has_text="Machine learning lab")).to_contain_text("Present")
+        assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        page.get_by_text("AI lab",exact=True).click()
+        expect(page.locator("dialog")).to_contain_text("2 unique matches")
+        page.locator("[name=threshold]").fill("95")
+        page.get_by_text("Recalculate",exact=True).click()
+        expect(page.locator("dialog")).to_contain_text("0 unique matches")
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width":1366,"height":900})
+        page.locator(".demo-bar [data-id=teacher]").click()
+        expect(page.locator("#content tr").filter(has_text="Machine learning lab")).to_contain_text("1 / 12")
+        page.locator(".demo-bar [data-id=admin]").click()
+        page.get_by_text("View audit history",exact=True).click()
+        expect(page.get_by_text("Student check-in",exact=True)).to_be_visible()
+        assert page.locator("[data-act=invite]").count() == 0
+        page.on("dialog",lambda d:d.accept())
+        page.locator(".demo-bar [data-act=logout]").click()
+        expect(page.locator("h2")).to_have_text("Choose a role")
+        assert not errors,errors
+        browser.close()
+        print("PASS: mobile classroom, QR, role handoff, AI lab, admin audit and reset")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ,PRESENZA_DATA=tmp,PRESENZA_ENV="local",PRESENZA_DATABASE_URL="",
                    PRESENZA_SMTP_HOST="",PRESENZA_ORIGIN=ORIGIN,PRESENZA_VISION="off",PRESENZA_KEY="")
-        setup = subprocess.check_output([sys.executable,"-m","backend.manage","demo"],env=env,text=True)
-        password = setup.splitlines()[1].split()[-1]
+        preview = "--preview" in sys.argv
+        if preview:
+            env.update(PRESENZA_ENV="preview",PRESENZA_FROM="",PRESENZA_MIGRATE_URL="")
+        else:
+            setup = subprocess.check_output([sys.executable,"-m","backend.manage","demo"],env=env,text=True)
+            password = setup.splitlines()[1].split()[-1]
         proc = subprocess.Popen([sys.executable,"-m","uvicorn","backend.main:app","--no-access-log",
                                  "--log-level","warning"],env=env)
         try:
@@ -112,7 +152,10 @@ def main():
                             break
                 except OSError:
                     time.sleep(.2)
-            run(password)
+            if preview:
+                presentation()
+            else:
+                run(password)
         finally:
             proc.terminate()
             proc.wait(timeout=10)

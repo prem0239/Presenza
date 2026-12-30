@@ -1,3 +1,4 @@
+import {previewHome, previewBar, guide, lab} from './preview.js'
 import {photoReview, enrollment, challenge, scan, stopMedia} from './capture.js'
 const $ = s => document.querySelector(s)
 const app = $('#app'), dialog = $('#dialog')
@@ -73,6 +74,7 @@ async function api(path,body){
  return r.json()
 }
 function signIn(mode='login'){
+ if(config.preview){app.innerHTML=previewHome(brand,theme,icon);return}
  const login=mode==='login', activate=mode==='activate', register=mode==='register'
  const title=login?'Welcome back':activate?'Verify your account':register?'Join your institution':'Reset your password'
  const subtitle=login?'Sign in to your attendance workspace.':activate?'Enter the one-time code sent to your email.':register?'Create a student account with your institution code.':'Request a code to set your password or activate an invitation.'
@@ -94,7 +96,7 @@ function signIn(mode='login'){
 }
 async function initialize(){
  try{config=await api('config');me=await api('me');await render()}catch(e){
- if(e.message.includes('sign in')||e.message.includes('Sign in'))signIn()
+ if(config.preview&&e.message.includes('Demo ended')||e.message.includes('sign in')||e.message.includes('Sign in'))signIn()
  else app.innerHTML=empty('Could not open Presenza',e.message)+button('retry','Retry')
  }
 }
@@ -102,10 +104,11 @@ function primary(){
  return student()?button('join','Join class','','primary','plus'):manager()?data.classes.length?button('schedule','Start attendance','','primary','plus'):button('create','New class','','primary','plus'):''
 }
 function shell(){
- const nav=Object.keys(viewTitles).filter(k=>k!=='admin'||admin()).map(key=>`<button type="button" data-act="nav" data-id="${key}" class="${page===key?'active':''}" title="${viewTitles[key]}">${icon(key)}<span>${viewTitles[key]}</span>${key==='inbox'&&me.notices.some(n=>!n.seen)?'<i></i>':''}</button>`).join('')
+ const nav=Object.keys(viewTitles).filter(k=>(k!=='admin'||admin())&&(k!=='settings'||!config.preview)).map(key=>`<button type="button" data-act="nav" data-id="${key}" class="${page===key?'active':''}" title="${viewTitles[key]}">${icon(key)}<span>${viewTitles[key]}</span>${key==='inbox'&&me.notices.some(n=>!n.seen)?'<i></i>':''}</button>`).join('')
  app.innerHTML=`<section class="workspace"><aside>${brand}<div class="org"><small>Institution</small><b>${esc(me.org.name)}</b></div>
  <nav>${nav}</nav><div class="account"><div class="initial">${esc(me.user.name[0])}</div><div><b>${esc(me.user.name)}</b><small>${roles[me.user.role]}</small></div>${ib('logout','Sign out','logout')}</div></aside>
  <div class="work"><header>${ib('menu','Toggle navigation','menu')}<strong>${viewTitles[page]}</strong><div class="actions">${ib('refresh','Refresh','refresh')}${theme()}${ib('navInbox','Notifications','inbox')}</div></header>
+ ${config.preview?previewBar(me.user.role,button):''}
  <main id="content" tabindex="-1"><div class="loading">Loading workspace…</div></main></div></section>`
 }
 async function render(next=page){
@@ -146,6 +149,7 @@ function overview(stats){
  const upcoming=list.filter(l=>['Live','Scheduled'].includes(state(l))).sort((a,b)=>a.starts-b.starts)
  return `<div class="line top"><div><span class="eyebrow">${esc(new Date().toLocaleDateString('en-IN',{timeZone:me.org.zone,weekday:'long',month:'long',day:'numeric'}))}</span>
  <h1>Hello, ${esc(me.user.name.split(' ')[0])}</h1></div>${primary()}</div>
+ ${config.preview?guide(me.user.role,button,list.find(l=>state(l)==='Live'&&l.method==='qr'&&l.title==='Machine learning lab')):''}
  ${summary(stats)}
  ${student()&&stats.summary.shortage?`<div class="note">Below ${stats.summary.target}% · ${recommendation(stats.summary)} ${button('nav','Open calculator','reports','link')}</div>`:''}
  <div class="twocol"><section class="panel">${heading('Attendance trend',button('nav','View reports','reports','link'))}<p>Last ${stats.recent.length} lectures with recorded outcomes</p>${chart(stats)}</section>
@@ -219,11 +223,11 @@ function notices(){
 let adminData
 function administration(d){
  adminData=d
- return heading('Institution',button('policy','Policy')+(d.can_provision?button('institution','New institution'):'')+button('invite','Invite person','','primary','plus'))+
+ return heading('Institution',config.preview?'':button('policy','Policy')+(d.can_provision?button('institution','New institution'):'')+button('invite','Invite person','','primary','plus'))+
  `<div class="metrics">${d.stats.map(s=>`<div class="metric"><span>${roles[s.role]}</span><strong>${s.n}</strong></div>`).join('')}</div>
- <section class="panel">${heading('People',button('import','Import CSV'))}
+ <section class="panel">${heading('People',config.preview?'':button('import','Import CSV'))}
  ${form('peopleSearch',field('Search by name or email','q','search',query,''),'Search')}
- ${table(['Name','Email','Role','Access','Action'],d.people.map(u=>[esc(u.name),esc(u.email),roles[u.role],badge(!u.active?'Suspended':u.verified?'Active':'Invited'),['admin','superadmin'].includes(u.role)?'—':button('person','Manage',u.id)]))}
+ ${table(['Name','Email','Role','Access','Action'],d.people.map(u=>[esc(u.name),esc(u.email),roles[u.role],badge(!u.active?'Suspended':u.verified?'Active':'Invited'),config.preview||['admin','superadmin'].includes(u.role)?'—':button('person','Manage',u.id)]))}
  <div class="actions">${adminPage?button('prevPeople','Previous'):''}${d.more?button('nextPeople','Next'):''}</div></section>
  <section class="panel">${heading('Academic catalog',button('catalog','Add entry'))}
  ${table(['Type','Name or date','Action'],data.catalog.map(r=>[esc(r.kind),esc(r.name),button('remove','Remove',r.id,'link')]),'Add departments, subjects, rooms and holidays here.')}</section>
@@ -253,7 +257,7 @@ function drawRoll(r){
  const body=search('Search roster')+table(['Student','Source','Attendance'],rows,'No students on this lecture roster.')+
  `<p id="totals"></p>`+(editable&&rows.length?field('Reason for corrections','reason','text','','maxlength="250"')+
  '<label class="check"><input required type="checkbox" name="confirmed"> I reviewed the changes and confirm these decisions.</label>':'')
- modal(l.title,`<div class="line">${badge(state(l))}<div class="actions">${editable&&state(l)==='Live'?button('photo','Review photos','','','photo'):''}${manager()&&!l.closed?button('end','Close session',l.id):''}</div></div>`+
+ modal(l.title,`<div class="line">${badge(state(l))}<div class="actions">${!config.preview&&editable&&state(l)==='Live'?button('photo','Review photos','','','photo'):''}${manager()&&!l.closed?button('end','Close session',l.id):''}</div></div>`+
  (editable&&rows.length?form('roll',body,'Save attendance',l.id):body),true)
  totals()
 }
@@ -274,7 +278,7 @@ async function openRoll(id){
 }
 async function qr(id){
  const q=await api('lectures/'+id+'/qr')
- modal('Live check-in',`<div class="qr"><img alt="Current attendance QR" src="data:image/png;base64,${q.image}"><h1>${q.code}</h1><p id="countdown"></p></div>`)
+ modal('Live check-in',`<div class="qr"><img alt="Current attendance QR" src="data:image/png;base64,${q.image}"><h1>${q.code}</h1><p id="countdown"></p>${config.preview?button('demoScan','Try as student',id,'primary')+'<small>Transfers this code on the same screen. No camera needed.</small>':''}</div>`)
  const tick=async()=>{
   const sec=q.expires-Math.floor(Date.now()/1000)
   if(sec<=0){
@@ -287,8 +291,36 @@ async function qr(id){
 const bioUI={modal,close,api,button,esc,toast,render,select,field}
 function showForm(name,title,fields,label,id){modal(title,form(name,fields,label,id))}
 const kinds=['department','course','semester','year','subject','room','holiday']
+async function switchView(role){
+ await api('demo/start',{role})
+ close()
+ selected='';filters={};query='';offset=adminPage=0
+ await render('overview')
+}
 async function act(a,id){
  switch(a){
+ case 'demo':return switchView(id)
+ case 'lab':return lab({api,modal,esc,form,field,table,badge})
+ case 'demoQR':{
+  const course=data.classes.find(c=>c.subject==='Machine Learning')
+  const l=await api('lectures',{class_id:course.id,method:'qr',title:'Machine learning lab',minutes:30,request_id:crypto.randomUUID()})
+  await render('overview')
+  return qr(l.id)
+ }
+ case 'demoScan':{
+  const q=await api('lectures/'+id+'/qr')
+  if(q.expires-Math.floor(Date.now()/1000)<5){
+   await new Promise(resolve=>setTimeout(resolve,Math.max(50,q.expires*1000-Date.now()+250)))
+   if(!dialog.open||!$('#countdown'))return
+   return act('demoScan',id)
+  }
+  await switchView('student')
+  const l=list.find(x=>x.id===id)
+  if(!l||l.status)return toast(l?.status?'Your attendance is already recorded.':'This student is outside the roster.')
+  await act('checkin',id)
+  dialog.querySelector('[name=code]').value=q.code
+  return
+ }
  case 'theme':{
   const next=document.documentElement.dataset.theme==='dark'?'light':'dark'
   document.documentElement.dataset.theme=next;localStorage.setItem('theme',next);return
@@ -305,6 +337,7 @@ async function act(a,id){
  case 'prevPeople':adminPage--;return render()
  case 'dismiss':close();return
  case 'logout':case 'allout':
+  if(config.preview&&!confirm('End this demo and clear your temporary class?'))return
   if(a==='allout'&&!confirm('End all your active sessions?'))return
   await api('logout?everywhere='+(a==='allout'),{});location.replace('/');return
  case 'chart':{
@@ -318,7 +351,7 @@ async function act(a,id){
   kinds.filter(k=>!['holiday','subject'].includes(k)).map(k=>{const opt=data.catalog.filter(c=>c.kind===k);return opt.length?select(k,k,[['','None'],...opt.map(o=>[o.id,o.name])]):''}).join(''),'Create class')
  case 'schedule':
   return showForm('lectures','Start attendance',select('Class','class_id',data.classes.map(c=>[c.id,c.subject+' · '+c.name]),id)+
-  field('Lecture title','title')+select('Check-in method','method',[['manual','Teacher register or photos'],['review','Student request with teacher review'],['qr','Rotating QR code']])+
+  field('Lecture title','title')+select('Check-in method','method',[['manual',config.preview?'Teacher register':'Teacher register or photos'],['review','Student request with teacher review'],['qr','Rotating QR code']])+
   field('Window in minutes','minutes','number',30,'required min="1" max="480"')+
   field('Start in device time · leave blank for now','starts','datetime-local','',''),'Create session',crypto.randomUUID())
  case 'join':return showForm('join','Join class',field('Joining code','code'),'Request access')
@@ -352,7 +385,7 @@ async function act(a,id){
   const l=list.find(x=>x.id===id)
   if(l.method==='qr'){
    showForm('checkin','Check in',field('Current eight-digit code','code','text','','required pattern="[0-9]{8}" inputmode="numeric"')+
-   ('BarcodeDetector' in window?button('scan','Scan QR code',id):'')+'<div id="scanner"></div>','Check in',id)
+   (!config.preview&&'BarcodeDetector' in window?button('scan','Scan QR code',id):'')+'<div id="scanner"></div>','Check in',id)
   }else modal('Request attendance',form('checkin','<p>Your teacher will review this check-in.</p>','Send request',id)+
     (me.vision&&me.consent.some(c=>c.kind==='face'&&c.approved)?button('challenge','Add face evidence',id):''))
   return
@@ -388,6 +421,7 @@ async function act(a,id){
 async function save(f){
  const kind=f.dataset.kind,id=f.dataset.id
  const values=Object.fromEntries(new FormData(f))
+ if(kind==='lab')return lab({api,modal,esc,form,field,table,badge},values.threshold,values.margin)
  if(['login','register','recover','activate'].includes(kind)){
   auth={org:values.org.trim().toLowerCase(),email:values.email}
   await api(kind,{...values,...auth})
@@ -417,7 +451,7 @@ async function save(f){
  }
  if(kind==='announce')route='classes/'+id+'/announce'
  if(kind==='requests')body.lecture=id
- if(kind==='checkin')route='lectures/'+id+'/checkin'
+ if(kind==='checkin'){route='lectures/'+id+'/checkin';message='Check-in recorded'}
  if(kind==='decision'){route='requests/'+id;body.approve=values.approve==='true';body.revision=requestsCache.find(r=>r.id===id).revision}
  if(kind==='mfa')body.action=id
  if(kind==='roll'){

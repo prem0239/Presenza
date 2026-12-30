@@ -8,6 +8,7 @@ import re
 import secrets
 import sqlite3
 import time
+from tempfile import TemporaryDirectory
 from threading import RLock
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,18 +19,31 @@ from dotenv import load_dotenv
 from fastapi import HTTPException
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / ".env")
+if os.getenv("PRESENZA_ENV") != "preview":
+    load_dotenv(ROOT / ".env")
+PREVIEW = os.getenv("PRESENZA_ENV") == "preview"
 DATA = Path(os.getenv("PRESENZA_DATA", ROOT / "data")).resolve()
 LOCAL = os.getenv("PRESENZA_ENV", "local") == "local"
 ORIGIN = os.getenv("PRESENZA_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 PG = os.getenv("PRESENZA_DATABASE_URL")
 MIGRATE = os.getenv("PRESENZA_MIGRATE_URL") or PG
-if not LOCAL and (not PG or os.getenv("PRESENZA_MIGRATE_URL") and os.getenv("PRESENZA_MODE") != "operator"):
+LOOPBACK = ORIGIN in {"http://127.0.0.1:8000", "http://localhost:8000"}
+if PREVIEW:
+    if not LOOPBACK and not re.fullmatch(r"https://[a-z0-9.-]+", ORIGIN):
+        raise RuntimeError("A preview needs a loopback address or an HTTPS domain.")
+    if any(os.getenv(k) for k in ("PRESENZA_SMTP_HOST", "PRESENZA_FROM", "PRESENZA_KEY",
+                                  "PRESENZA_DATABASE_URL", "PRESENZA_MIGRATE_URL")):
+        raise RuntimeError("Remove real database, mail and key settings before using preview mode.")
+    _temporary = TemporaryDirectory(prefix="presenza-preview-")
+    DATA = Path(_temporary.name)
+    _preview_key = Fernet.generate_key()
+    LOCAL = LOOPBACK
+if not PREVIEW and not LOCAL and (not PG or os.getenv("PRESENZA_MIGRATE_URL") and os.getenv("PRESENZA_MODE") != "operator"):
     raise RuntimeError("Hosted mode needs a dedicated PostgreSQL runtime URL. Keep migration access operator-only.")
-if not LOCAL and (not ORIGIN.startswith("https://") or not os.getenv("PRESENZA_KEY")
+if not PREVIEW and not LOCAL and (not ORIGIN.startswith("https://") or not os.getenv("PRESENZA_KEY")
                   or not os.getenv("PRESENZA_SMTP_HOST") or not os.getenv("PRESENZA_FROM")):
     raise RuntimeError("Configure HTTPS origin, key and mail for hosted environments.")
-if LOCAL and ORIGIN not in {"http://127.0.0.1:8000", "http://localhost:8000"}:
+if LOCAL and not LOOPBACK:
     raise RuntimeError("Local mode requires a loopback origin on port 8000.")
 
 
@@ -52,6 +66,8 @@ def workspace(value):
 
 
 def key():
+    if PREVIEW:
+        return _preview_key
     secret = os.getenv("PRESENZA_KEY")
     if secret:
         return secret.encode()
