@@ -88,11 +88,12 @@ class Preview(unittest.TestCase):
             import numpy as np
             image = cv2.imdecode(np.frombuffer(b64decode(screen["image"]),np.uint8),0)
             self.assertEqual(cv2.QRCodeDetector().detectAndDecode(image)[0],link)
-        org, lecture, tick, token = link.split("#check/")[1].split("/")
-        ticket = dict(org=org,lecture=lecture,tick=int(tick),token=token)
+        ticket = dict(token=link.split("#check/")[1])
         check = "/api/demo/checkin"
-        for invalid in (dict(org="other"),dict(lecture=core.uid()),dict(tick=0),dict(token="x")):
-            self.assertEqual(phone.post(check,json={**ticket,**invalid}).status_code,403)
+        self.assertEqual(phone.post(check,json=dict(token="x")).status_code,403)
+        self.assertEqual(phone.post(check,json={**ticket, "lecture":core.uid()}).status_code,422)
+        with patch("backend.preview.now",return_value=core.now()+61):
+            self.assertEqual(phone.post(check,json=ticket).status_code,403)
         for _ in range(2):
             self.assertEqual(phone.post(check,json=ticket).json(), {"status":"Present"})
         self.assertEqual(phone.get("/api/me").status_code,401)

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Presenza · Offline classroom</title>
+<style>
+{{style.css}}
+body{max-width:1190px;margin:auto;padding:1.5rem 3vw}
+.brand svg{width:36px}
+header{margin-bottom:1.7rem;flex-wrap:wrap}
+#tabs{display:flex;gap:.3rem;flex-wrap:wrap;padding:.4rem;border:1px solid var(--line);background:var(--card);border-radius:14px}
+#tabs button{flex:1;min-width:max-content;border:none}
+#tabs .on{background:var(--tint);color:var(--green)}
+main{display:grid;gap:1.2rem;margin-top:1.65rem}
+main>*{min-width:0}
+footer{margin:2rem 0 0;border-top:1px solid var(--line);padding-top:1.2rem}
+.metric{border-radius:14px;padding:1.2rem}
+.banner{background:#cce9de;color:#103d34;display:grid;grid-template-columns:1.55fr 1fr;border-radius:20px;overflow:hidden;align-items:end}
+.banner>div{padding:2rem}
+.banner svg{width:100%;display:block}
+.banner p,.banner .eyebrow{color:#375d51}
+.banner h1{font-size:clamp(1.65rem,3.7vw,2.7rem);margin:.7rem 0}
+.mid{display:grid;text-align:center;align-content:start;justify-items:center}
+.mid img{width:min(265px,100%);image-rendering:pixelated}
+.mid h1{letter-spacing:.08em}
+.mid .note{margin-top:.8rem}
+input{font-size:1.1rem}
+.offline{color:var(--green);font-weight:600}
+table select{margin:0;font-size:.87rem;min-width:119px}
+td{padding:.55rem .65rem}
+#result{color:var(--bad)}
+.attended{background:var(--tint);border-left:5px solid var(--green);padding:1rem;margin:1.1rem 0;border-radius:10px}
+@media(max-width:700px){.banner{grid-template-columns:1fr}.banner>div{padding:1.35rem}.banner svg{display:none}.panel{padding:1.1rem}.line{gap:.65rem}#tabs button{padding:.45rem .58rem}#tabs{gap:.1rem}.metric{padding:1rem}.twocol{grid-template-columns:minmax(0,1fr)}}
+@media print{button,#tabs,.actions,.banner svg,.mid{display:none!important}.twocol{display:block}body{padding:0}*{box-shadow:none!important}.scroll{overflow:visible}}
+</style>
+</head>
+<body>
+<header><div class="brand">{{mark.svg}} Presenza</div><div class="actions"><span class="offline">Offline demo</span><button id="reset">Reset</button></div></header>
+<div id="tabs" aria-label="Demo screens"></div>
+<main></main>
+<footer><small>Presenza · Built by Prem Bhoi &nbsp; / &nbsp; Fictional classroom · Changes stay in this tab until you reset or refresh.</small></footer>
+<template id="campus">{{campus.svg}}</template>
+<script>
+'use strict'
+const sample={{DATA}}
+const $=s=>document.querySelector(s)
+const buttons=['Teacher','Student','AI lab','Reports','Administrator']
+const labels=Array.from({length:12},(_,i)=>'Learner '+String(i+1).padStart(2,'0'))
+const options=['Unmarked','Present','Late','Absent','Excused']
+let current='Teacher', marks, entries, running, started, lastCode, threshold=75, gap=8
+const btn=(a,t,primary=false)=>`<button data-action="${a}" class="${primary?'primary':''}">${t}</button>`
+function eventLog(actor,description){
+ entries.unshift([new Date().toLocaleTimeString('en-IN'),actor,description])
+}
+function reset(){
+ marks=labels.map(()=>({status:'Unmarked',source:'—'}))
+ running=false;started=0;entries=[];lastCode=''
+ eventLog('System','Opened fictional classroom')
+ view('Teacher')
+}
+const total=()=>marks.filter(m=>['Present','Late','Absent'].includes(m.status)).length
+const present=()=>marks.filter(m=>['Present','Late'].includes(m.status)).length
+function numbers(){
+ const kv=[['Attended',present()+' / 12'],['Absent',marks.filter(m=>m.status==='Absent').length],['Unmarked',marks.filter(m=>m.status==='Unmarked').length],['Rate on counted marks',total()?Math.round(100*present()/total())+'%':'—']]
+ return '<div class="metrics">'+kv.map(([k,v])=>`<div class="metric">${k}<strong>${v}</strong></div>`).join('')+'</div>'
+}
+function table(cols,rows){
+ return `<div class="scroll"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+}
+function roster(edit=false){
+ return table(['Student','Source','Attendance'],marks.map((m,i)=>[labels[i],m.source,edit?`<select data-row="${i}" aria-label="${labels[i]}">${options.map(v=>`<option ${v===m.status?'selected':''}>${v}</option>`).join('')}</select>`:m.status]))
+}
+function code(){
+ return Object.keys(sample.deck)[Math.floor((Date.now()-started)/30000)%48]
+}
+function refresh(){
+ if(!running||!$('#clock'))return
+ const value=code()
+ if($('#qr')&&$('#qr').alt!=='Code '+value){
+  $('#qr').src='data:image/png;base64,'+sample.deck[value]
+  $('#qr').alt='Code '+value
+  $('#digits').textContent=value
+ }
+ $('#clock').textContent='Changes in '+(30-Math.floor((Date.now()-started)/1000)%30)+' seconds'
+}
+function teacher(){
+ if(!started)return `<section class="banner"><div><span class="eyebrow">Lakeview College · Computer science</span>
+ <h1>One lecture, one roll.</h1><p>Take attendance for a machine learning class. Change roles on this laptop to see a check-in reach the teacher and appear in the report.</p>
+ ${btn('start','Start attendance',true)}</div>${$('#campus').innerHTML}</section>
+ <section class="twocol"><div class="panel"><h2>How to present</h2><p>Start attendance, switch to Learner 01 and confirm the code. Return to Teacher to enter the other marks, then open Reports.</p>
+ <small>Offline codes work on this screen only. For phone check-in, use the hosted version.</small></div>
+ <div class="panel"><h2>Explore the AI lab</h2><p>Show how overlapping matches are handled using fictional scores.</p>${btn('AI lab','Open AI lab')}</div></section>`
+ return `<div class="line"><h1>Machine learning lab</h1>${running?btn('finish','Close session'):btn('Reports','View reports',true)}</div>${numbers()}
+ <div class="twocol"><section class="panel mid">${running?`<h2>Rotating classroom code</h2><img id="qr" alt=""><h1 id="digits"></h1><p id="clock"></p>
+ ${marks[0].status==='Unmarked'?btn('transfer','Try as Learner 01',true):`<div class="note">Learner 01 · ${marks[0].status}</div>`}
+ <p>Use this laptop for the offline check-in. The QR contains a numeric code only.</p>`:'<h2>Session closed</h2><p>No further check-ins are accepted. Unmarked records stay unmarked.</p>'}</section>
+ <section class="panel"><h2>Class register</h2><p>${running?'Change a status to save it immediately in this demo.':'Read-only session history.'}</p>${roster(running)}</section></div>`
+}
+function student(){
+ const s=marks[0].status
+ const count=6+Number(['Present','Late','Absent'].includes(s))
+ const attended=4+Number(['Present','Late'].includes(s))
+ const need=Math.max(0,Math.ceil((75*count-100*attended)/25))
+ return `<h1>Learner 01</h1><div class="twocol"><section class="panel"><h2>Machine learning lab</h2>
+ ${s!=='Unmarked'?`<div class="attended">Your attendance · <b>${s}</b></div>${btn('Teacher','See the teacher register',true)}`:
+ running?`<p>Enter the code on the teacher screen. In this offline rehearsal, you can transfer it with one click.</p>
+ <form id="check"><label>Eight-digit code<input value="${lastCode}" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label>
+ <small id="clock"></small><div id="result" role="alert"></div><div class="actions">${btn('fill','Use current code')}<button class="primary" type="submit">Check in</button></div></form>`:
+ `<p>${started?'This session has closed.':'Ask the teacher to start attendance.'}</p>${btn('Teacher','Teacher view')}`}
+ </section><section class="panel"><h2>Attendance target · 75%</h2><h1 style="margin-top:1rem">${(100*attended/count).toFixed(1)}%</h1><p>${attended} of ${count} counted lectures, including six fictional earlier lectures.</p>
+ <div class="note">${need?'Attend the next '+need+' consecutive lecture'+(need>1?'s':'')+' to reach your target.':'You have reached your target.'}</div></section></div>`
+}
+function lab(){
+ const results=sample.results[threshold+'-'+gap]
+ const select=(id,label,values,value)=>`<label>${label}<select id="${id}">${values.map(x=>`<option value="${x}" ${x===value?'selected':''}>${(x/100).toFixed(2)}</option>`).join('')}</select></label>`
+ return `<h1>AI lab</h1><section class="panel"><h2>How much evidence is enough?</h2>
+ <p>Explore precomputed results from Presenza’s assignment algorithm. These invented similarity scores illustrate the decision rules. No real faces or attendance records are used.</p>
+ <div class="twocol">${select('threshold','Minimum score',[55,75,85,95],threshold)}${select('gap','Minimum gap',[2,8,15],gap)}</div>
+ ${table(['Sample',...labels.slice(0,3),'Decision'],results.map((r,i)=>[i+1,...sample.scores[i].map(v=>v===r.score?`<b>${v.toFixed(2)}</b>`:v.toFixed(2)),r.student?`<span class="badge green">${r.student}</span>`:r.reason]))}
+ <div class="note"><b>${results.filter(x=>x.student).length} unique matches</b> · The two highest scores must differ by the minimum gap. Only one sample can win each identity.</div>
+ <p>Samples 1 and 2 both favour Learner 01. Sample 3 is close to two students. Lower the gap to 0.02, then raise the minimum score to 0.95 to compare the outcomes.</p></section>`
+}
+function reports(){
+ return `<div class="line"><h1>Attendance report</h1><div class="actions">${btn('print','Print or save PDF')}${btn('csv','Download CSV',true)}</div></div>${numbers()}
+ <section class="panel"><h2>Machine learning lab · Class A</h2><p>Present and late count as attended. The rate excludes unmarked and excused students.</p>${roster()}</section>`
+}
+function view(name){
+ current=name
+ $('#tabs').innerHTML=buttons.map(n=>`<button class="${n===name?'on':''}" aria-pressed="${n===name}" data-action="${n}">${n}</button>`).join('')
+ $('main').innerHTML=name==='Teacher'?teacher():name==='Student'?student():name==='AI lab'?lab():name==='Reports'?reports():
+ `<h1>Administrator</h1>${numbers()}<section class="panel"><h2>Classroom activity</h2><p>Recent changes on this device, newest first.</p>${table(['Time','Role','Activity'],entries)}</section>`
+ refresh()
+}
+document.addEventListener('click',e=>{
+ const a=e.target.closest('[data-action]')?.dataset.action
+ if(!a)return
+ e.preventDefault()
+ if(buttons.includes(a)){view(a);return}
+ if(a==='start'){started=Date.now();running=true;eventLog('Teacher','Started attendance');view('Teacher')}
+ if(a==='transfer'){lastCode=code();view('Student')}
+ if(a==='fill'){$('#check input').value=code();$('#result').textContent=''}
+ if(a==='finish'){running=false;eventLog('Teacher','Closed session');view('Teacher')}
+ if(a==='print')window.print()
+ if(a==='csv'){
+  const content=['Student,Status,Source',...marks.map((m,i)=>[labels[i],m.status,m.source].join(','))].join('\r\n')
+  const url=URL.createObjectURL(new Blob([content],{type:'text/csv'}))
+  const link=document.createElement('a');link.href=url;link.download='Presenza_sample.csv';link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+  eventLog('Teacher','Exported attendance report')
+ }
+})
+document.addEventListener('change',e=>{
+ const t=e.target
+ if(t.dataset.row!==undefined&&running&&current==='Teacher'&&options.includes(t.value)){
+  const i=Number(t.dataset.row)
+  eventLog('Teacher',labels[i]+' · '+marks[i].status+' to '+t.value)
+  marks[i]={status:t.value,source:'Teacher'}
+  view('Teacher')
+  document.querySelector('[data-row="'+i+'"]').focus({preventScroll:true})
+ }
+ if(t.id==='gap'||t.id==='threshold'){
+  gap=Number($('#gap').value);threshold=Number($('#threshold').value)
+  view('AI lab')
+ }
+})
+document.addEventListener('submit',e=>{
+ e.preventDefault()
+ if(!running||marks[0].status!=='Unmarked')return
+ if($('#check input').value!==code()){$('#result').textContent='Incorrect or expired code. Use the current code.';return}
+ marks[0]={status:'Present',source:'QR'}
+ eventLog('Student','Learner 01 · QR check-in accepted')
+ view('Student')
+})
+$('#reset').onclick=()=>{if(!started||confirm('Reset the fictional class and clear changes?'))reset()}
+reset();setInterval(refresh,300)
+</script>
+</body>
+</html>

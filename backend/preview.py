@@ -110,8 +110,20 @@ def lab(request: Request, threshold: int = 75, margin: int = 8):
 
 # A phone may record only Learner 01 for the displayed demonstration lecture.
 # The fragment never grants a session, roster access or permission to choose a participant.
-def phone_signature(org, lid, tick):
-    return digest(f"presentation-phone:{org}:{lid}:{tick}")[:32]
+tickets = {}
+ticket_lock = RLock()
+
+
+def phone_ticket(org, lid, tick):
+    import base64
+    raw = bytes.fromhex(digest(f"presentation-phone:{org}:{lid}:{tick}"))
+    token = base64.urlsafe_b64encode(raw[:15]).decode()
+    with ticket_lock:
+        for key, record in list(tickets.items()):
+            if record[2] < tick-1:
+                del tickets[key]
+        tickets[token] = (org, lid, tick)
+    return token
 
 
 def demo_student(db, lid):
@@ -137,29 +149,27 @@ def screen(lid: str, request: Request, since: int = -1):
             code = attendance.qr_value(db, lid, tick)
             payload = code
             if student and not core.LOOPBACK:
-                token = phone_signature(db.org, lid, tick)
-                payload = f"{core.ORIGIN}/#check/{db.org}/{lid}/{tick}/{token}"
+                token = phone_ticket(db.org, lid, tick)
+                payload = f"{core.ORIGIN}/#check/{token}"
             result.update(code=code, paired=payload!=code,
                           image=base64.b64encode(attendance.qr_png(payload)).decode())
         return result
 
 
 class Ticket(Form):
-    org: str
-    lecture: str
-    tick: int
     token: str
 
 
 @router.post("/api/demo/checkin")
 def phone(form: Ticket):
-    require(form.token.isascii() and form.tick in {now()//30, now()//30-1}
-            and secrets.compare_digest(form.token, phone_signature(form.org, form.lecture, form.tick))
-            and active(form.org), "This QR code expired. Scan the latest one.", 403)
-    with database(form.org, write=True) as db:
-        student = demo_student(db, form.lecture)
+    with ticket_lock:
+        org, lid, tick = tickets.get(form.token, ("", "", 0))
+    require(tick in {now()//30, now()//30-1} and active(org),
+            "This QR code expired. Scan the latest one.", 403)
+    with database(org, write=True) as db:
+        student = demo_student(db, lid)
         require(student, "Demo participant unavailable.", 409)
-        row = attendance.lecture(db, student, form.lecture)
+        row = attendance.lecture(db, student, lid)
         require(row["method"] == "qr")
         result = attendance.student_checkin(db, student, row, "demo-phone", "Present")
         return {"status": result["status"]}

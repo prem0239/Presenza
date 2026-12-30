@@ -154,6 +154,37 @@ def presentation():
         assert not errors,errors
         browser.close()
         print("PASS: mobile classroom, QR, role handoff, AI lab, admin audit and reset")
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        from scripts.offline import build
+        artifact = Path(folder).resolve() / "Presenza_Offline.html"
+        build(artifact)
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width":1280,"height":900})
+        page.set_default_timeout(8000)
+        page.context.set_offline(True)
+        errors=[]
+        page.on("pageerror",lambda exc:errors.append(str(exc)))
+        page.goto(artifact.as_uri())
+        page.get_by_text("Start attendance",exact=True).click()
+        expect(page.locator("#digits")).to_have_text(__import__("re").compile(r"[0-9]{8}"))
+        page.get_by_text("Try as Learner 01").click()
+        page.get_by_text("Check in",exact=True).click()
+        expect(page.locator(".attended")).to_contain_text("Present")
+        page.get_by_text("See the teacher register").click()
+        page.locator("[data-row='1']").select_option("Absent")
+        page.get_by_text("AI lab",exact=True).click()
+        expect(page.locator(".note")).to_contain_text("2 unique")
+        page.locator("#threshold").select_option("95")
+        expect(page.locator(".note")).to_contain_text("0 unique")
+        page.get_by_text("Reports",exact=True).click()
+        with page.expect_download() as download:
+            page.get_by_text("Download CSV").click()
+        assert "Learner 01,Present,QR" in Path(download.value.path()).read_text()
+        page.get_by_text("Administrator",exact=True).click()
+        expect(page.locator("tbody")).to_contain_text("QR check-in accepted")
+        assert not errors,errors
+        browser.close()
+        print("PASS: offline file, QR transfer, roster edits, matching lab, CSV and event log")
 
 
 def main():

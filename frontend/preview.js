@@ -54,7 +54,7 @@ export async function lab({api, modal, esc, form, field, table, badge}, threshol
 }
 
 export function showPhone(app, brand, theme, api, esc) {
- const [,org,lecture,tick,token]=location.hash.split('/')
+ const [,token]=location.hash.split('/')
  history.replaceState(null,'','/')
  app.innerHTML=`<main class="phone"><header>${brand}${theme()}</header><section class="panel">
  <div class="eyebrow">College demo</div><h1>Check in</h1><p>Record attendance for <b>Learner 01</b>, a fictional student on the presenter’s screen. No personal details are needed.</p>
@@ -65,7 +65,7 @@ export function showPhone(app, brand, theme, api, esc) {
   btn.disabled=true
   const result=app.querySelector('#phone-result')
   try{
-   const r=await api('demo/checkin',{org,lecture,tick:Number(tick),token})
+   const r=await api('demo/checkin',{token})
    result.innerHTML=`<div class="note">Learner 01 · <b>${esc(r.status)}</b><br>Look at the teacher’s screen to see the result.</div>`
    btn.remove()
   }catch(err){result.textContent=err.message;btn.disabled=false}
