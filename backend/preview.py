@@ -107,3 +107,59 @@ def lab(request: Request, threshold: int = 75, margin: int = 8):
                   [.14, .17, .89], [.21, .46, .28]]
         results = assign(matrix, names, {"threshold": threshold/100, "margin": margin/100})
         return {"names": names, "rows": [dict(scores=row, **item) for row, item in zip(matrix, results)]}
+
+# A phone may record only Learner 01 for the displayed demonstration lecture.
+# The fragment never grants a session, roster access or permission to choose a participant.
+def phone_signature(org, lid, tick):
+    return digest(f"presentation-phone:{org}:{lid}:{tick}")[:32]
+
+
+def demo_student(db, lid):
+    return db.one("""SELECT p.* FROM people p JOIN roll r ON r.student=p.id
+                     WHERE r.lecture=? AND p.email='student@example.org' AND p.role='student'
+                     AND p.active=1 AND p.verified=1""", (lid,))
+
+
+@router.get("/api/demo/{lid}/screen")
+def screen(lid: str, request: Request, since: int = -1):
+    import base64
+    with access(request, identity.MANAGERS) as (db, p):
+        row = attendance.lecture(db, p, lid, True)
+        attendance.live(row)
+        require(row["method"] == "qr")
+        student = demo_student(db, lid)
+        tick = now() // 30
+        mark = db.one("SELECT status FROM marks WHERE student=? AND lecture=?",
+                      (student["id"], lid)) if student else None
+        result = {"status": mark["status"] if mark else None, "eligible": bool(student),
+                  "tick": tick, "seconds": (tick+1)*30-now()}
+        if since != tick:
+            code = attendance.qr_value(db, lid, tick)
+            payload = code
+            if student and not core.LOOPBACK:
+                token = phone_signature(db.org, lid, tick)
+                payload = f"{core.ORIGIN}/#check/{db.org}/{lid}/{tick}/{token}"
+            result.update(code=code, paired=payload!=code,
+                          image=base64.b64encode(attendance.qr_png(payload)).decode())
+        return result
+
+
+class Ticket(Form):
+    org: str
+    lecture: str
+    tick: int
+    token: str
+
+
+@router.post("/api/demo/checkin")
+def phone(form: Ticket):
+    require(form.token.isascii() and form.tick in {now()//30, now()//30-1}
+            and secrets.compare_digest(form.token, phone_signature(form.org, form.lecture, form.tick))
+            and active(form.org), "This QR code expired. Scan the latest one.", 403)
+    with database(form.org, write=True) as db:
+        student = demo_student(db, form.lecture)
+        require(student, "Demo participant unavailable.", 409)
+        row = attendance.lecture(db, student, form.lecture)
+        require(row["method"] == "qr")
+        result = attendance.student_checkin(db, student, row, "demo-phone", "Present")
+        return {"status": result["status"]}

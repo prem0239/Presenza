@@ -1,5 +1,5 @@
 import {supportsKeys, useKey} from './passkeys.js'
-import {previewHome, previewBar, guide, lab} from './preview.js'
+import {previewHome, previewBar, guide, lab, showPhone, showScreen} from './preview.js'
 import {photoReview, enrollment, challenge, scan, stopMedia} from './capture.js'
 const $ = s => document.querySelector(s)
 const app = $('#app'), dialog = $('#dialog')
@@ -97,7 +97,10 @@ function signIn(mode='login'){
  </div></section><footer>Presenza &nbsp; / &nbsp; Built by Prem Bhoi</footer></main>`
 }
 async function initialize(){
- try{config=await api('config');me=await api('me');await render()}catch(e){
+ try{
+ config=await api('config')
+ if(config.preview&&location.hash.startsWith('#check/'))return showPhone(app,brand,theme,api,esc)
+ me=await api('me');await render()}catch(e){
  if(config.preview&&e.message.includes('Demo ended')||e.message.includes('sign in')||e.message.includes('Sign in'))signIn()
  else app.innerHTML=empty('Could not open Presenza',e.message)+button('retry','Retry')
  }
@@ -144,13 +147,13 @@ function chart(stats){
 }
 function summary(stats){
  const s=stats.summary
- return `<div class="metrics">${[[student()?'My attendance':'Attendance rate',pct(s.rate),'reports'],['Classes',data.classes.length,'classes'],[student()?'Lectures attended':'Live sessions',student()?s.attended:list.filter(l=>state(l)==='Live').length,'lectures'],[student()?'Pending review':'Below target',student()?stats.pending:stats.low.length,'requests']].map(([label,n,sym])=>`<div class="metric"><div class="line">${label}${icon(sym)}</div><strong>${n}</strong></div>`).join('')}</div>`
+ return `<div class="metrics">${[[student()?'My attendance':'Attendance rate',pct(s.rate),'reports'],['Classes',data.classes.length,'classes'],[student()?'Lectures attended':'Live sessions',student()?s.attended:list.filter(l=>state(l)==='Live').length,'lectures'],[student()?'Pending review':'Students below target',student()?stats.pending:stats.below_target,'requests']].map(([label,n,sym])=>`<div class="metric"><div class="line">${label}${icon(sym)}</div><strong>${n}</strong></div>`).join('')}</div>`
 }
 function overview(stats){
  reportData=stats
  const upcoming=list.filter(l=>['Live','Scheduled'].includes(state(l))).sort((a,b)=>a.starts-b.starts)
  return `<div class="line top"><div><span class="eyebrow">${esc(new Date().toLocaleDateString('en-IN',{timeZone:me.org.zone,weekday:'long',month:'long',day:'numeric'}))}</span>
- <h1>Hello, ${esc(me.user.name.split(' ')[0])}</h1></div>${primary()}</div>
+ <h1>${config.preview?esc(roles[me.user.role]+' overview'):'Hello, '+esc(me.user.name.split(' ')[0])}</h1></div>${primary()}</div>
  ${config.preview?guide(me.user.role,button,list.find(l=>state(l)==='Live'&&l.method==='qr'&&l.title==='Machine learning lab')):''}
  ${summary(stats)}
  ${student()&&stats.summary.shortage?`<div class="note">Below ${stats.summary.target}% · ${recommendation(stats.summary)} ${button('nav','Open calculator','reports','link')}</div>`:''}
@@ -211,7 +214,7 @@ function reports(stats){
  ${chart(stats)}</section>
  <section class="panel">${heading('By subject')}${table(['Class','Subject','Attended','Counted','Rate','To target'],stats.classes.map(c=>[esc(c.name),esc(c.subject),c.attended,c.total,pct(c.rate),c.needed??'Unreachable']))}
  <p>Late counts as attended. Only Present, Late and Absent affect percentages. Projections assume the same rules for future lectures.</p></section>
- ${student()?'':`<section class="panel">${heading('Below '+s.target+'%')}${table(['Student','Class','Subject','Rate'],stats.low.map(u=>[esc(u.name),esc(u.section),esc(u.subject),pct(Math.round(1000*u.attended/u.total)/10)]),'No students below the target in this range.')}</section>`}`
+ ${student()?'':`<section class="panel">${heading('Below '+s.target+'%'+(stats.low.length===200?' · First 200 course records':''))}${table(['Student','Class','Subject','Rate'],stats.low.map(u=>[esc(u.name),esc(u.section),esc(u.subject),pct(Math.round(1000*u.attended/u.total)/10)]),'No students below the target in this range.')}</section>`}`
 }
 let requestsCache=[]
 function requests(rows){
@@ -282,6 +285,10 @@ async function openRoll(id){
  drawRoll(activeRoll)
 }
 async function qr(id){
+ if(config.preview)return showScreen(id,{api,modal,button,esc,render},timer=>{
+  clearInterval(modalTimer)
+  modalTimer=timer
+ })
  const q=await api('lectures/'+id+'/qr')
  modal('Live check-in',`<div class="qr"><img alt="Current attendance QR" src="data:image/png;base64,${q.image}"><h1>${q.code}</h1><p id="countdown"></p>${config.preview?button('demoScan','Try as student',id,'primary')+'<small>Transfers this code on the same screen. No camera needed.</small>':''}</div>`)
  const tick=async()=>{
@@ -321,9 +328,10 @@ async function act(a,id){
   return qr(l.id)
  }
  case 'demoScan':{
-  const q=await api('lectures/'+id+'/qr')
-  if(q.expires-Math.floor(Date.now()/1000)<5){
-   await new Promise(resolve=>setTimeout(resolve,Math.max(50,q.expires*1000-Date.now()+250)))
+  const q=await api('demo/'+id+'/screen')
+  if(!dialog.open||!$('#countdown'))return
+  if(q.seconds<5){
+   await new Promise(resolve=>setTimeout(resolve,q.seconds*1000+250))
    if(!dialog.open||!$('#countdown'))return
    return act('demoScan',id)
   }

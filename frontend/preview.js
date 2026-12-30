@@ -28,7 +28,7 @@ export function previewBar(role, button){
 
 export function guide(role, button, current){
  const explanations={
-  teacher:"Show a QR code, then use the student view to check in on this screen. You can edit the roll and export the results.",
+  teacher:"Display a QR code and check in as Learner 01. Then open the roll or export your report.",
   student:"You are Learner 01. Check in to a live lecture or use Reports to plan how many classes you need to attend.",
   admin:"Review activity across all three classes. The audit history records who changed a mark and when."
  }
@@ -51,4 +51,66 @@ export async function lab({api, modal, esc, form, field, table, badge}, threshol
  ${panel}
  <p>The highest score in each row is bold. The gap is the difference between the two highest scores. Two samples can compete for one student. Only the stronger eligible sample wins.</p>
  <p>Try changing the minimum score to 95. These settings illustrate the algorithm and have no effect on the actual matching policy.</p>`,true)
+}
+
+export function showPhone(app, brand, theme, api, esc) {
+ const [,org,lecture,tick,token]=location.hash.split('/')
+ history.replaceState(null,'','/')
+ app.innerHTML=`<main class="phone"><header>${brand}${theme()}</header><section class="panel">
+ <div class="eyebrow">College demo</div><h1>Check in</h1><p>Record attendance for <b>Learner 01</b>, a fictional student on the presenter’s screen. No personal details are needed.</p>
+ <button class="primary" id="phone-check">Check in as Learner 01</button><div role="status" id="phone-result"></div></section>
+ <a class="button" href="/">Explore your own demo</a></main>`
+ const btn=app.querySelector('#phone-check')
+ btn.onclick=async()=>{
+  btn.disabled=true
+  const result=app.querySelector('#phone-result')
+  try{
+   const r=await api('demo/checkin',{org,lecture,tick:Number(tick),token})
+   result.innerHTML=`<div class="note">Learner 01 · <b>${esc(r.status)}</b><br>Look at the teacher’s screen to see the result.</div>`
+   btn.remove()
+  }catch(err){result.textContent=err.message;btn.disabled=false}
+ }
+}
+
+export async function showScreen(id, {api,modal,button,esc,render},stop){
+ let tick=-1,deadline=0,busy=false,recorded=false
+ modal('Live check-in','<div class="qr" id="screen" aria-live="polite">Preparing your QR code…</div>')
+ const box=document.querySelector('#screen')
+ async function refresh(){
+  if(busy||!box.isConnected)return
+  busy=true
+  try{
+   const data=await api('demo/'+id+'/screen?since='+tick)
+   if(!box.isConnected)return
+   if(data.status){
+    stop()
+    box.innerHTML=`<div class="note"><h1>${esc(data.status)}</h1>Learner 01 · Register updated</div><p>Check-in recorded. Repeated scans keep a single record.</p>${button('dismiss','View attendance','','primary')}`
+    recorded=true
+    await render('overview')
+    return
+   }
+   deadline=Date.now()+data.seconds*1000
+   if(data.tick!==tick){
+    tick=data.tick
+    box.innerHTML=`<img alt="Current attendance QR" src="data:image/png;base64,${data.image}">
+    <h1>${esc(data.code)}</h1><p id="countdown"></p>
+    ${data.eligible?button('demoScan','Try as student',id,'primary')+
+     (data.paired?'<small>Scan with a phone camera to check in as Learner 01, or try it on this screen.</small>':'<small>Transfer the code on this screen. No camera needed.</small>'):
+     '<small>Learner 01 is outside this roster. Use the teacher register.</small>'}`
+   }
+   countdown()
+  }catch(err){if(box.isConnected&&!recorded){box.textContent=err.message;stop()}}
+  finally{busy=false}
+ }
+ function countdown(){
+  const el=box.querySelector('#countdown')
+  if(el)el.textContent='Code changes in '+Math.max(0,Math.ceil((deadline-Date.now())/1000))+' seconds'
+ }
+ let cycles=0
+ const timer=setInterval(()=>{
+  countdown()
+  if(deadline<=Date.now()||++cycles%3===0)refresh()
+ },1000)
+ stop(timer)
+ await refresh()
 }

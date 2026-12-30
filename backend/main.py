@@ -23,6 +23,8 @@ logger = logging.getLogger("uvicorn.error")
 
 def limited(ip, path):
     group = path.split("/")[2] if path.startswith("/api/") else "public"
+    if group == "demo" and path != "/api/demo/start":
+        group = "demoview"
     limits = {"login": 20, "recover": 6, "register": 8, "activate": 10, "mfa": 10,
               "demo": 48, "passkeys": 24, "biometrics": 16, "photos": 30, "challenge": 12}
     if group not in limits:

@@ -67,15 +67,18 @@ def stats(request: Request, cid: str = "", since: int = 0, until: int = 0,
                          "('Present','Late','Absent') THEN 1 ELSE 0 END)>0 ORDER BY l.starts DESC LIMIT 14",args)
         for point in recent:
             point["rate"] = round(point["attended"]*100/point["total"],1)
-        low = []
+        low, below_target = [], 0
         if p["role"] != "student":
-            low = db.rows("SELECT u.id,u.name,c.subject,c.name AS section,"+COUNTS+BASE+clause+
-                          """ GROUP BY u.id,u.name,c.id,c.name,c.subject HAVING
-                          100*SUM(CASE WHEN m.status IN ('Present','Late') THEN 1 ELSE 0 END)
-                          < ?*SUM(CASE WHEN m.status IN ('Present','Late','Absent') THEN 1 ELSE 0 END)
-                          ORDER BY u.name LIMIT 200""", (*args,target))
+            low_sql = "SELECT u.id,u.name,c.subject,c.name AS section,"+COUNTS+BASE+clause+"""
+                  GROUP BY u.id,u.name,c.id,c.name,c.subject HAVING
+                  100*SUM(CASE WHEN m.status IN ('Present','Late') THEN 1 ELSE 0 END)
+                  < ?*SUM(CASE WHEN m.status IN ('Present','Late','Absent') THEN 1 ELSE 0 END)"""
+            low = db.rows(low_sql+" ORDER BY u.name, c.id LIMIT 200", (*args,target))
+            below_target = (len({r["id"] for r in low}) if len(low)<200 else
+                            db.one("SELECT COUNT(DISTINCT id) AS n FROM (" + low_sql + ") AS flagged",
+                                   (*args,target))["n"])
         return dict(summary=metrics(attended,total,target,future,missed), classes=groups,
-                    recent=recent[::-1], low=low, pending=pending, unmarked=unmarked)
+                    recent=recent[::-1], low=low, below_target=below_target, pending=pending, unmarked=unmarked)
 
 
 def safe(s):
