@@ -12,6 +12,7 @@ from .identity import provision
 
 def purge(db):
     db.execute("DELETE FROM credentials WHERE expires<=?", (now(),))
+    db.execute("DELETE FROM passkey_prompts WHERE expires<=?", (now(),))
     db.execute("DELETE FROM challenges WHERE expires<=?", (now(),))
     db.execute("""DELETE FROM templates WHERE consent_id IN
                (SELECT id FROM consent WHERE revoked IS NOT NULL OR expires<=?)""", (now(),))

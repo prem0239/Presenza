@@ -11,7 +11,7 @@ from urllib.request import urlopen
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 
-ORIGIN = "http://127.0.0.1:8000"
+ORIGIN = "http://localhost:8000"
 
 
 def run(password):
@@ -32,6 +32,32 @@ def run(password):
             assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
             return page
 
+        # A virtual authenticator signs a live server challenge. No real device or credentials.
+        demo = enter("admin",1366)
+        session = demo.context.new_cdp_session(demo)
+        session.send("WebAuthn.enable")
+        session.send("WebAuthn.addVirtualAuthenticator", {"options": {
+            "protocol":"ctap2", "transport":"internal","hasResidentKey":True,
+            "hasUserVerification":True,"isUserVerified":True,"automaticPresenceSimulation":True}})
+        demo.locator("nav [data-id=settings]").click()
+        demo.get_by_text("Add passkey",exact=True).click()
+        demo.locator("dialog [name=name]").fill("Presentation laptop")
+        demo.locator("dialog [name=password]").fill(password)
+        demo.get_by_text("Register passkey",exact=True).click()
+        expect(demo.get_by_text("Presentation laptop",exact=True)).to_be_visible()
+        demo.get_by_text("Sign out",exact=True).click()
+        demo.get_by_text("Sign in with a passkey",exact=True).click()
+        demo.locator("dialog [name=org]").fill("campus")
+        demo.get_by_text("Use passkey",exact=True).click()
+        expect(demo.locator("#content h1").first).to_be_visible()
+        demo.locator("nav [data-id=settings]").click()
+        demo.locator("button[data-act=removeKey]").click()
+        demo.locator("dialog [name=password]").fill(password)
+        demo.get_by_text("Confirm removal",exact=True).click()
+        expect(demo.get_by_text("Passkey removed",exact=True)).to_be_visible()
+        expect(demo.get_by_text("Presentation laptop",exact=True)).not_to_be_visible()
+        demo.close()
+        print("PASS: WebAuthn device verification, passwordless login and removal")
         teacher = enter("teacher",1366)
         teacher.get_by_label("Switch colour mode").click()
         expect(teacher.locator("html")).to_have_attribute("data-theme","dark")
@@ -124,7 +150,7 @@ def presentation():
         assert page.locator("[data-act=invite]").count() == 0
         page.on("dialog",lambda d:d.accept())
         page.locator(".demo-bar [data-act=logout]").click()
-        expect(page.locator("h2")).to_have_text("Choose a role")
+        expect(page.get_by_role("heading",name="Choose a role")).to_be_visible()
         assert not errors,errors
         browser.close()
         print("PASS: mobile classroom, QR, role handoff, AI lab, admin audit and reset")

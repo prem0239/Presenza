@@ -14,7 +14,7 @@ class Authentication(Case):
         identity.provision("other", "Other", "admin@example.org", "Other", self.pw)
         with core.database("demo", setup=True) as db:
             self.assertFalse(db.rows("pragma foreign_key_check"))
-            self.assertEqual(len(db.rows("select * from versions")), 2)
+            self.assertEqual(len(db.rows("select * from versions")), len(list((core.ROOT/"database").glob("[0-9]*.sql"))))
             db.execute("UPDATE credentials SET expires=0")
         self.assertEqual(self.admin.post("/api/logout", json={}).status_code, 401)
         temp = self.login("admin")
@@ -50,6 +50,32 @@ class Authentication(Case):
         payload = dict(org="demo", email="admin@example.org", password=self.pw, otp=otp)
         self.assertEqual(self.client().post("/api/login", json=payload).status_code, 401)
         self.login("admin", otp=identity.totp(key, core.now()//30+1))
+
+    def test_passkey_prompt_binding(self):
+        from backend.passkeys import PENDING, consume, encode
+        from starlette.requests import Request
+        from fastapi import HTTPException
+        token = core.uid()
+        request = Request({"type":"http","headers":[(b"cookie",(PENDING+"="+token).encode())]})
+        with core.database("demo",write=True) as db:
+            db.execute("INSERT INTO passkey_prompts VALUES(?,?,?,?,?)",
+                       (core.digest(token),encode(b"test"),"register","browser",core.now()+60))
+        for purpose,binding in (("login",""),("register","stranger")):
+            with self.assertRaises(HTTPException):
+                consume("demo",purpose,binding,request)
+        self.assertEqual(consume("demo","register","browser",request),b"test")
+        with self.assertRaises(HTTPException):
+            consume("demo","register","browser",request)
+
+    def test_recovery_disables_passkeys(self):
+        with core.database("demo",write=True) as db:
+            person = db.one("SELECT id FROM people")["id"]
+            db.execute("INSERT INTO passkeys VALUES(?,?,?,?,?,?,?,NULL)",
+                       (core.uid(),person,"Sample","sample-id","sample-key",1,core.now()))
+        self.post(self.client(),"recover",org="demo",email="admin@example.org")
+        self.activate("admin")
+        with core.database("demo") as db:
+            self.assertFalse(db.one("SELECT * FROM passkeys"))
 
     def test_backup(self):
         dest = core.DATA/"backup"

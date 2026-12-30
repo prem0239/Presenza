@@ -1,3 +1,4 @@
+import {supportsKeys, useKey} from './passkeys.js'
 import {previewHome, previewBar, guide, lab} from './preview.js'
 import {photoReview, enrollment, challenge, scan, stopMedia} from './capture.js'
 const $ = s => document.querySelector(s)
@@ -91,6 +92,7 @@ function signIn(mode='login'){
  (login||activate?field(activate?'New passphrase · 15+ characters':'Password','password','password','',login?'required autocomplete="current-password"':'required minlength="15" autocomplete="new-password"'):'')+
  (login?`<div class="line"><details><summary>Authenticator code</summary>${field('Six-digit code','otp','text','','inputmode="numeric" maxlength="6"')}</details>${button('auth','Forgot password?','recover','link')}</div>`:''),
  login?'Sign in':activate?'Confirm account':'Send email code')}
+ ${login&&supportsKeys?button('keyLogin','Sign in with a passkey','','pass'):''}
  <div class="signin-links">${login?button('auth','Create student account','register','link')+button('auth','Use invitation code','activate','link'):button('auth','Back to sign in','login','link')}</div>
  </div></section><footer>Presenza &nbsp; / &nbsp; Built by Prem Bhoi</footer></main>`
 }
@@ -242,6 +244,9 @@ function settings(){
  `<div class="twocol"><section class="panel">${heading(roles[u.role])}<p>${esc(u.email)} · ${esc(me.org.id)}</p>${form('profile',field('Display name','name','text',u.name),'Save name')}</section>
  <section class="panel">${heading('Two-step verification')}<p>Use an authenticator app when you sign in.</p>
  ${button('mfa',me.mfa?'Disable authenticator':'Set up authenticator')}</section></div>
+ <section class="panel">${heading('Passkeys',supportsKeys?button('addKey','Add passkey'):'')}
+ <p>${supportsKeys?'Verify with your device to sign in. An enabled authenticator code is still required.':'To add a passkey, use a compatible browser and configure localhost or an HTTPS domain.'}</p>
+ ${u&&me.passkeys.length?table(['Name','Added','Last used','Action'],me.passkeys.map(k=>[esc(k.name),time(k.created),k.last_used?time(k.last_used):'Never',button('removeKey','Remove',k.id)])):''}</section>
  ${student()?`<section class="panel">${heading('Biometric consent')}<p>Optional for adult participants. Request teacher check-in at any time. Approved templates expire within ${me.org.retention} days.</p>
  ${['face','voice'].map(k=>{const c=me.consent.find(r=>r.kind===k)
  return `<div class="row"><div><b>${k==='face'?'Face':'Voice'}</b><small>${c?(c.approved?'Approved':'Awaiting approval')+' · expires '+time(c.expires):'No template stored'}</small></div><div class="actions">${c?button('revoke','Delete',k):''}${(k==='face'?me.face_enroll:me.voice)?button('enroll',c?'Replace':'Enroll',k):'Unavailable'}</div></div>`}).join('')}</section>`:''}
@@ -299,6 +304,14 @@ async function switchView(role){
 }
 async function act(a,id){
  switch(a){
+ case 'keyLogin':return showForm(a,'Sign in with a passkey',
+  field('Institution code','org','text',$('.signin [name=org]').value,'required autocapitalize="none"')+
+  field('Authenticator code if enabled','otp','text','','inputmode="numeric" maxlength="6"'),'Use passkey')
+ case 'addKey':case 'removeKey':return showForm(a,a==='addKey'?'Add a passkey':'Remove a passkey',
+  (a==='addKey'?field('Device name','name','text','','required maxlength="45"'):'<p>This will also sign you out on other devices.</p>')+
+  field('Current password','password','password','', 'required autocomplete="current-password"')+
+  (me.mfa?field('Fresh authenticator code','otp'):''),
+  a==='addKey'?'Register passkey':'Confirm removal',id)
  case 'demo':return switchView(id)
  case 'lab':return lab({api,modal,esc,form,field,table,badge})
  case 'demoQR':{
@@ -421,6 +434,13 @@ async function act(a,id){
 async function save(f){
  const kind=f.dataset.kind,id=f.dataset.id
  const values=Object.fromEntries(new FormData(f))
+ if(['keyLogin','addKey','removeKey'].includes(kind)){
+  await useKey(api,kind,values,id)
+  close()
+  await render(kind==='keyLogin'?'overview':'settings')
+  if(kind!=='keyLogin')toast(kind==='addKey'?'Passkey registered':'Passkey removed')
+  return
+ }
  if(kind==='lab')return lab({api,modal,esc,form,field,table,badge},values.threshold,values.margin)
  if(['login','register','recover','activate'].includes(kind)){
   auth={org:values.org.trim().toLowerCase(),email:values.email}

@@ -96,6 +96,7 @@ if core.PREVIEW:
     from . import preview
     app.include_router(preview.router)
 else:
-    for module in (identity, school, attendance, reports, evidence):
+    from . import passkeys
+    for module in (identity, school, attendance, reports, evidence, passkeys):
         app.include_router(module.router)
 app.mount("/", StaticFiles(directory=core.ROOT / "frontend", html=True), name="web")
