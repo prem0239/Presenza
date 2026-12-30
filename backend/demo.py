@@ -6,12 +6,18 @@ from .identity import password_hash, provision
 
 
 def seed(org):
-    if not core.LOCAL or core.PG:
+    if (not core.LOCAL and not core.PREVIEW) or core.PG:
         raise SystemExit("The sample workspace is available only in local SQLite mode.")
     password = secrets.token_urlsafe(17)
-    provision(org,"Demo · Lakeview College","admin@example.org","Demo Admin",password,"superadmin")
+    if core.PREVIEW:
+        with database(org, setup=True) as db:
+            db.execute("INSERT INTO institution(id,name) VALUES (?,?)", (org, "Lakeview College"))
+            db.execute("""INSERT INTO people(id,email,name,role,verified,created)
+                          VALUES(?, 'admin@example.org', 'Demo Admin', 'admin', 1, ?)""", (uid(), now()))
+    else:
+        provision(org,"Demo · Lakeview College","admin@example.org","Demo Admin",password,"superadmin")
     with database(org,write=True) as db:
-        pw = password_hash(password)
+        pw = None if core.PREVIEW else password_hash(password)
         people = [uid() for _ in range(13)]
         for i,pid in enumerate(people):
             role = "student" if i else "teacher"
@@ -36,5 +42,7 @@ def seed(org):
                     db.execute("INSERT INTO marks VALUES(?,?,?,?,?,?,1)",
                                (lid,pid,status,"demo",people[0],stamp))
             db.notify(people[1], "You joined "+subject+".")
+    if core.PREVIEW:
+        return
     print(f"Local sample workspace {org} • admin@example.org / teacher@example.org / student@example.org")
     print("Local passphrase for this sample only:",password)

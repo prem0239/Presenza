@@ -107,6 +107,7 @@ def provision(org, name, admin_email, admin_name, password=None, role="admin"):
 
 
 def send_code(org, address, code):
+    require(not core.PREVIEW)
     message = EmailMessage()
     message["From"] = os.getenv("PRESENZA_FROM") or "no-reply@presenza.invalid"
     message["To"] = address
@@ -143,6 +144,9 @@ def issue(db, person, address):
 def cookie(request):
     org, _, token = request.cookies.get(COOKIE, "").partition(".")
     require(org and token, "Please sign in.", 401)
+    if core.PREVIEW:
+        from .preview import active
+        require(active(org), "Demo ended. Please sign in again.", 401)
     return org, digest(token)
 
 
@@ -194,10 +198,30 @@ def activate(form: Activation):
                 db.execute("""UPDATE people SET verified=1,password=?,name=?,locked=0,failed=0 WHERE id=?""",
                            (password_hash(form.password), name, pid))
                 db.execute("DELETE FROM credentials WHERE person=?", (pid,))
+                db.execute("DELETE FROM passkeys WHERE person=?", (pid,))
                 db.log(pid, "Email confirmed and password set", pid)
                 success = True
     require(success, "Invalid or expired code.", 400)
     return {"activated": True}
+
+
+def issue_session(db, pid, tick, request, response):
+    token = secrets.token_urlsafe(32)
+    db.execute("UPDATE people SET failed=0,locked=0,mfa_last=? WHERE id=?", (tick, pid))
+    db.execute("INSERT INTO credentials VALUES(?,?,?,?,?,?)",
+               (digest(token), pid, "session", now()+HOURS*3600, now(),
+                request.headers.get("user-agent", "")[:140]))
+    db.log(pid, "Signed in", pid)
+    response.set_cookie(COOKIE, f"{db.org}.{token}", httponly=True, samesite="strict",
+                        secure=not core.LOCAL, max_age=HOURS*3600, path="/")
+
+
+def failed_login(db, current):
+    if current["locked"] <= now():
+        n = current["failed"] + 1
+        db.execute("UPDATE people SET failed=?,locked=? WHERE id=?",
+                   (0 if n >= 5 else n, now()+300 if n >= 5 else 0, current["id"]))
+        db.log(current["id"], "Sign-in failed", current["id"])
 
 
 @router.post("/login")
@@ -224,20 +248,10 @@ def login(form: Login, request: Request, response: Response):
                   and user["password"] == current["password"] and user["mfa"] == current["mfa"]
                   and (not tick or tick > current["mfa_last"]))
             if ok:
-                token = secrets.token_urlsafe(32)
-                db.execute("UPDATE people SET failed=0,locked=0,mfa_last=? WHERE id=?", (tick, pid))
-                db.execute("INSERT INTO credentials VALUES(?,?,?,?,?,?)",
-                           (digest(token), pid, "session", now()+HOURS*3600, now(),
-                            request.headers.get("user-agent", "")[:140]))
-                db.log(pid, "Signed in", pid)
-            elif current["locked"] <= now():
-                n = current["failed"] + 1
-                db.execute("UPDATE people SET failed=?,locked=? WHERE id=?",
-                           (0 if n >= 5 else n, now()+300 if n >= 5 else 0, pid))
-                db.log(pid, "Sign-in failed", pid)
+                issue_session(db, pid, tick, request, response)
+            else:
+                failed_login(db, current)
     require(ok, "Sign-in failed. Check your details or retry in five minutes.", 401)
-    response.set_cookie(COOKIE, f"{form.org}.{token}", httponly=True, samesite="strict",
-                        secure=not core.LOCAL, max_age=HOURS*3600, path="/")
     return {"signed_in": True}
 
 

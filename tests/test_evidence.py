@@ -56,5 +56,7 @@ class Consent(Case):
         self.frame_patch.side_effect=self.frames
         url="challenge/"+self.lid+"/verify"
         body=dict(id=challenge["id"],frames=["a","b","c"])
+        another_session = self.login("student")
+        self.assertEqual(another_session.post("/api/"+url,json=body).status_code,404)
         self.assertEqual(self.post(self.student,url,**body)["status"],"Pending verification")
         self.assertEqual(self.student.post("/api/"+url,json=body).status_code,404)

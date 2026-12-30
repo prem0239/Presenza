@@ -1,10 +1,16 @@
 # Operating Presenza
 
+## Disposable Railway classroom
+
+Use a single instance, a Dockerfile build with vision off and a generated Railway HTTPS domain targeting port 8000. Set `PRESENZA_ENV=preview`, `PRESENZA_ORIGIN=https://<your-service-domain>`, `PORT=8000`, `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1`. Keep application sleep enabled. The demonstration uses a temporary directory, no volume, no account registration, no external mail, no enrollment, no recognition uploads and no production credentials. The service rejects database, SMTP host, sender or key configuration in preview. Check `/health` and confirm `/api/config` returns preview true before sharing.
+
+Pin a verified commit and retest the QR flow after every deployment. To roll back, select a previously tested **preview-capable** build in Railway. The original local pilot lacks this mode. New deployments invalidate current demos. On the [free plan](https://docs.railway.com/pricing/free-plan), availability depends on remaining usage allowance. Use the offline option if hosting pauses.
+
 ## Security boundary and privacy review
 
 Local mode is for a single trusted computer with synthetic records. It allows HTTP only on the configured loopback origin and writes development emails to a private folder. Do not expose it over the LAN. Local demo identities are fictional and preverified. Use a separate local account, locked device and encrypted disk. Hosted mode requires HTTPS, PostgreSQL, a verified sender, SMTP with STARTTLS and a protected key. Configure the exact public origin without a trailing path. Use separate environments and credentials for development, staging and production. Do not reuse a previous project's database.
 
-Passwords use salted Argon2id with 32 MiB, three iterations and one lane. Sessions use random bearer cookies, keyed digests in the database, a fixed eight-hour lifetime and SameSite Strict. Hosted mode adds Secure and a host-only cookie prefix. POST routes check the exact Origin and a custom header. IP limits are process-local. Five failed sign-ins temporarily lock the account. Email codes expire after 15 minutes. Password reset invalidates sessions while retaining the authenticator. Review mail delivery, enumeration timing, brute-force controls, lost-factor recovery and shared campus IP addresses before hosting.
+Passwords use salted Argon2id with 32 MiB, three iterations and one lane. Sessions use random bearer cookies, keyed digests in the database, a fixed eight-hour lifetime and SameSite Strict. Hosted mode adds Secure and a host-only cookie prefix. POST routes check the exact Origin and a custom header. IP limits are process-local. Five failed sign-ins temporarily lock the account. Email codes expire after 15 minutes. Password reset invalidates sessions and passkeys while retaining the authenticator. Review mail delivery, enumeration timing, brute-force controls, lost-factor recovery and shared campus IP addresses before hosting.
 
 Templates are encrypted with Fernet using keys derived for a specific institution, person, type and model version. Authenticator secrets use a separate derivation context. Passwords use independent salts. Raw photos and audio are processed in memory. Operational logs exclude request bodies. Keep reverse-proxy access logs, terminal transcripts, error trackers and database diagnostics free of payloads and session headers. Disable debug logging. Encrypt disks, database backups and network connections. Ordinary student, attendance and audit fields are not application-encrypted. Host encryption is an operator responsibility. Never mount the data directory as static content.
 
@@ -18,6 +24,7 @@ Run commands from an activated virtual environment in the project root. Choose a
 
 ```bash
 python -m backend.manage backup campus --output /private/backups/campus-pre-upgrade.sqlite3
+python -m backend.manage drill campus
 python -m backend.manage migrate campus
 python -m backend.manage purge campus
 ```

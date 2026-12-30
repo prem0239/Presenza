@@ -23,8 +23,10 @@ logger = logging.getLogger("uvicorn.error")
 
 def limited(ip, path):
     group = path.split("/")[2] if path.startswith("/api/") else "public"
+    if group == "demo" and path != "/api/demo/start":
+        group = "demoview"
     limits = {"login": 20, "recover": 6, "register": 8, "activate": 10, "mfa": 10,
-              "biometrics": 16, "photos": 30, "challenge": 12}
+              "demo": 48, "passkeys": 24, "biometrics": 16, "photos": 30, "challenge": 12}
     if group not in limits:
         group = "general"
     with mutex:
@@ -53,6 +55,8 @@ async def boundary(request: Request, call_next):
         length = request.headers.get("content-length", "")
         limit = 16_000_000 if request.url.path.startswith(("/api/photos", "/api/biometrics",
                                                            "/api/challenge")) else 256_000
+        if core.PREVIEW:
+            limit = 16_384
         if not length.isdigit() or int(length) > limit or "transfer-encoding" in request.headers:
             return JSONResponse({"detail": "Include a valid, smaller upload."}, 413)
     response = await call_next(request)
@@ -63,6 +67,9 @@ async def boundary(request: Request, call_next):
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
         "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
         "Cache-Control": "no-store", "X-Frame-Options": "DENY"})
+    if core.PREVIEW:
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if not core.LOCAL:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
     route = getattr(request.scope.get("route"), "path", "static")
@@ -84,12 +91,14 @@ def health():
 
 @app.get("/api/config")
 def config():
-    return {"local_mail": core.LOCAL and not core.os.getenv("PRESENZA_SMTP_HOST")}
+    return {"preview": core.PREVIEW, "local_mail": core.LOCAL and not core.PREVIEW and not core.os.getenv("PRESENZA_SMTP_HOST")}
 
 
-app.include_router(identity.router)
-app.include_router(school.router)
-app.include_router(attendance.router)
-app.include_router(reports.router)
-app.include_router(evidence.router)
+if core.PREVIEW:
+    from . import preview
+    app.include_router(preview.router)
+else:
+    from . import passkeys
+    for module in (identity, school, attendance, reports, evidence, passkeys):
+        app.include_router(module.router)
 app.mount("/", StaticFiles(directory=core.ROOT / "frontend", html=True), name="web")

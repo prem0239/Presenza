@@ -59,6 +59,8 @@ def me(request: Request):
         from ai_engine import audio
         return dict(user=person, org=org, sessions=sessions, logins=history, mfa=bool(p["mfa"]),
                     notices=notifications, consent=consent,
+                    passkeys=db.rows("SELECT id,name,created,last_used FROM passkeys WHERE person=? ORDER BY created",
+                                     (p["id"],)),
                     voice=bool(org["biometrics"] and audio.available() and vision.policy(audio.VERSION)),
                     vision=bool(org["biometrics"] and vision.available()),
                     face_enroll=bool(org["biometrics"] and vision.available() and vision.policy()))
@@ -169,6 +171,7 @@ def update_person(person: str, form: PersonUpdate, request: Request):
         db.execute("UPDATE people SET active=?,role=? WHERE id=?", (int(form.active), form.role, person))
         db.execute("DELETE FROM credentials WHERE person=?", (person,))
         if not form.active or row["role"] != form.role:
+            db.execute("DELETE FROM passkeys WHERE person=?", (person,))
             db.execute("DELETE FROM templates WHERE person=?", (person,))
             db.execute("UPDATE consent SET revoked=? WHERE person=? AND revoked IS NULL", (now(), person))
         db.log(p["id"], "Account updated", person, active=form.active, role=form.role)

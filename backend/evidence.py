@@ -14,8 +14,8 @@ from typing import Annotated, Literal
 
 from ai_engine import vision, audio
 from .attendance import lecture, live, student_checkin
-from .core import HTTPException, now, require, uid, vault
-from .identity import ADMINS, MANAGERS, Form, access
+from .core import HTTPException, digest, now, require, uid, vault
+from .identity import ADMINS, MANAGERS, Form, access, cookie
 
 router = APIRouter(prefix="/api")
 Kind = Literal["face","voice"]
@@ -163,6 +163,10 @@ def photo(lid: str, form: Photo, request: Request):
     return dict(faces=result, timing=times, elapsed=duration)
 
 
+def bound_challenge(request, key):
+    return digest("motion:"+cookie(request)[1]+":"+key)
+
+
 @router.post("/challenge/{lid}")
 def create_challenge(lid: str, request: Request):
     with access(request,("student",),True) as (db,p):
@@ -173,7 +177,7 @@ def create_challenge(lid: str, request: Request):
         require(references(db,"face",vision.VERSION,lid,p["id"]), "No approved profile.",409)
         key, action = uid(),secrets.choice(["left","right"])
         db.execute("DELETE FROM challenges WHERE person=?",(p["id"],))
-        db.execute("INSERT INTO challenges VALUES(?,?,?,?,?)",(key,p["id"],lid,action,now()+90))
+        db.execute("INSERT INTO challenges VALUES(?,?,?,?,?)",(bound_challenge(request,key),p["id"],lid,action,now()+90))
     return {"id":key,"action":action}
 
 
@@ -188,9 +192,14 @@ def verify(lid: str, form: Proof, request: Request):
     with access(request,("student",),True) as (db,p):
         live(lecture(db,p,lid))
         require_enabled(db,"face")
+        require(references(db,"face",vision.VERSION,lid,p["id"]), "No approved profile.",409)
+        if form.voice:
+            require_enabled(db, "voice")
+            require(references(db,"voice",audio.VERSION,lid,p["id"]), "No approved voice profile.",409)
+        key = bound_challenge(request,form.id)
         challenge = db.one("SELECT * FROM challenges WHERE id=? AND lecture=? AND person=? AND expires>?",
-                           (form.id,lid,p["id"],now()),required=True)
-        db.execute("DELETE FROM challenges WHERE id=?",(form.id,))
+                           (key,lid,p["id"],now()),required=True)
+        db.execute("DELETE FROM challenges WHERE id=?",(key,))
     with inference():
         frames = [vision.single(vision.decode(x)) for x in form.frames]
         voice_vec = audio.embed(form.voice) if form.voice and audio.available() else None
@@ -205,6 +214,7 @@ def verify(lid: str, form: Proof, request: Request):
         pose = [f["yaw"] for f in frames]
         sign = 1 if challenge["action"]=="left" else -1
         consistent = (vision.scores(vs,refs).min()>=config["threshold"] and
+                      (vision.unit(vs)@vision.unit(vs).T).min()>=config["threshold"] and
                       abs(pose[0])<.13 and abs(pose[2])<.13 and sign*pose[1]>.18 and
                       len({v.tobytes() for v in vs})==3)
         source = "face-review"

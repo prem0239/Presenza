@@ -1,5 +1,15 @@
 # Using Presenza
 
+For the public service and a browser-only alternative, follow the [competition guide](COMPETITION.md). The remaining instructions describe the full pilot.
+
+## Passkeys in the full pilot
+
+Configure a dedicated HTTPS domain or set `PRESENZA_ORIGIN=http://localhost:8000` in your local environment before starting the server. Open the exact configured address. The default numeric loopback address works for passwords. Use a current browser that supports native WebAuthn JSON methods for passkeys.
+
+1. Sign in with your existing account. Select **My account → Add passkey**. Choose a name, re-enter your password, then enter a fresh authenticator code if enabled. Follow the device prompt.
+2. After signing out, choose **Sign in with a passkey**, enter the institution code and your authenticator code if enabled. Select the corresponding passkey on your device.
+3. Remove a lost passkey from **My account**. This revokes other browser sessions. After account recovery all prior passkeys must be re-enrolled. Remove outdated entries from the device’s password manager.
+
 ## First five minutes
 
 1. Start the sample workspace using the [README](../README.md). Use three different browser profiles for the three roles. Two tabs in one profile share a session.
